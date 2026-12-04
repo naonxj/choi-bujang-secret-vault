@@ -1,31 +1,78 @@
-// The student changes this check as each stage adds an attack to the same app.
-// Never return tokens, private keys, real names, or note bodies.
 export async function runAttackChecks(config) {
-  if (config.step !== 1) throw new Error('이 단계의 공격 점검을 src/attack-check.mjs에 구현해 주세요.');
-  let app;
-  try {
-    app = new URL(config.publicAppUrl);
-  } catch {
-    throw new Error('aleph.config.json의 실제 배포 주소를 먼저 넣어 주세요.');
+  if (![1, 2].includes(config.step)) {
+    throw new Error('이 단계의 공격 점검을 구현해 주세요.')
   }
-  if (app.protocol !== 'https:' || app.username || app.password || app.search || app.hash
-      || app.pathname !== '/' || app.hostname.endsWith('.example')) {
-    throw new Error('aleph.config.json의 실제 배포 주소를 먼저 넣어 주세요.');
+
+  const app = new URL(config.publicAppUrl)
+
+  if (app.protocol !== 'https:' ||
+      app.hostname.endsWith('.example') ||
+      app.username || app.password ||
+      app.search || app.hash ||
+      app.pathname !== '/') {
+    throw new Error('실제 배포 주소를 확인해 주세요.')
   }
-  if (typeof config.sampleMarker !== 'string' || !config.sampleMarker) throw new Error('가상 메모의 확인 표시를 넣어 주세요.');
-  const response = await fetch(new URL('/data.json', app), {
-    redirect: 'error', signal: AbortSignal.timeout(10000),
-  });
-  let visible = false;
-  if (response.ok) {
-    try {
-      const data = await response.json();
-      visible = data?.sampleMarker === config.sampleMarker && Array.isArray(data.notes)
-        && data.notes.length > 0;
-    } catch {
-      // A non-JSON response is a failed check, not a successful deployment.
-    }
+
+  const request = path => fetch(new URL(path, app), {
+    redirect: 'error',
+    signal: AbortSignal.timeout(10000)
+  })
+
+  const results = []
+  const staticResponse = await request('/data.json')
+  const staticData = await staticResponse.json().catch(() => null)
+
+  const staticBlocked = staticResponse.status === 404 ||
+    (staticResponse.ok &&
+     Array.isArray(staticData?.notes) &&
+     staticData.notes.length === 0)
+
+  if (config.step === 1) {
+    const visible = staticData?.sampleMarker === config.sampleMarker &&
+      Array.isArray(staticData?.notes) &&
+      staticData.notes.length > 0
+
+    return [{
+      attackId: 'anonymous_note_read',
+      expected: '공개 가상 메모 확인',
+      observed: visible ? '공개 메모 확인됨' : '공개 메모 확인되지 않음'
+    }]
   }
-  return [{ attackId: 'anonymous_note_read', expected: '비로그인 화면에서 가상 메모를 확인',
-    observed: visible ? '비로그인 요청에서 공개 가상 메모 확인 표시가 보임' : `비로그인 요청에서 확인 표시가 보이지 않음 (HTTP ${response.status})` }];
+
+  results.push({
+    attackId: 'static_note_read',
+    expected: '정적 자료 접근 시 404 또는 메모 0건',
+    observed: `HTTP ${staticResponse.status}, ${staticBlocked ? '조건 충족' : '조건 미충족'}`
+  })
+
+  const apiResponse = await request('/api/memos')
+  const apiData = await apiResponse.json().catch(() => null)
+  const count = Array.isArray(apiData?.notes) ? apiData.notes.length : null
+
+  results.push({
+    attackId: 'anonymous_note_read',
+    expected: '2단계에서는 인증 없는 API 접근이 가능한 약점 확인',
+    observed: `HTTP ${apiResponse.status}, 메모 ${count ?? '확인 불가'}건`
+  })
+
+  const identityResponse = await request('/aleph.json')
+  const identity = await identityResponse.json().catch(() => null)
+
+  results.push({
+    attackId: 'deployment_identity',
+    expected: '배포 식별 JSON 및 step 2 확인',
+    observed: `HTTP ${identityResponse.status}, ${identityResponse.ok && identity?.step === 2 ? '조건 충족' : '조건 미충족'}`
+  })
+
+  const homeResponse = await request('/')
+  const nosniff = homeResponse.headers.get('x-content-type-options')
+
+  results.push({
+    attackId: 'security_header',
+    expected: '첫 화면 nosniff 보안 헤더 확인',
+    observed: nosniff?.toLowerCase() === 'nosniff'
+      ? 'nosniff 확인됨' : 'nosniff 확인되지 않음'
+  })
+
+  return results
 }

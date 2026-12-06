@@ -16,37 +16,82 @@
     li { border: 1px solid #51667c; border-radius: 14px; padding: 17px 19px; background: #1a2a3d; }
     strong { display: block; font-size: 18px; margin-bottom: 5px; }
     li span { color: #bfd0e5; }
-  </style>
+  
+    input, button {
+      box-sizing: border-box;
+      padding: 12px;
+      margin: 5px 0;
+      border: 1px solid #51667c;
+      border-radius: 8px;
+      font-size: 16px;
+    }
+    input {
+      width: 100%;
+      background: #1a2a3d;
+      color: #ecf4ff;
+    }
+    button {
+      background: #8ad8df;
+      color: #101a28;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    [hidden] { display: none !important; }
+    
+    .memo-actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .delete-button {
+      background: #d07384;
+    }
+    </style>
+    
+    
 </head>
 <body>
   <main>
-    <div class="eyebrow">BYTE BACK · 2단계 자료 보호</div>
+    <div class="eyebrow">BYTE BACK · 3단계 사용자 인증</div>
     <h1>점령된 자료실</h1>
     <p>가상 자료를 서버 데이터베이스로 이전했습니다. 아래 기록은 모두 실습을 위해 만든 가상 자료입니다.</p>
-    <div class="notice">정적 파일에서 자료를 제거했지만 서버 API는 아직 로그인 없이 접근할 수 있습니다. 다음 단계에서 인증을 적용합니다.</div>
-    <ul id="notes" aria-live="polite"><li>가상 자료를 불러오는 중입니다.</li></ul>
+
+    <div class="notice">
+      자료를 열람하려면 로그인해야 합니다.
+      서버에서 로그인 토큰을 검증합니다.
+    </div>
+
+    <form id="login-form" hidden>
+      <h2>사용자 로그인</h2>
+      <input id="email" type="email"
+        placeholder="이메일" autocomplete="username" required>
+      <input id="password" type="password"
+        placeholder="비밀번호"
+        autocomplete="current-password" required>
+      <button type="submit">로그인</button>
+    </form>
+
+    <p id="auth-message" role="status"></p>
+
+    <section id="memo-section" hidden>
+      <p id="user-status"></p>
+      <button id="logout">로그아웃</button>
+      
+      <h2>메모 추가</h2>
+      <form id="memo-form">
+        <input id="memo-title" placeholder="메모 제목" required>
+        <input id="memo-body" placeholder="메모 내용" required>
+        <button type="submit">메모 추가</button>
+      </form>
+      <p id="memo-message" role="status"></p>
+      <h2>가상 메모</h2>
+    
+      <ul id="notes" aria-live="polite"></ul>
+    </section>
   </main>
-  <script type="module">
-    const list = document.querySelector('#notes');
-    try {
-      const response = await fetch('/api/memos', { cache: 'no-store' });
-      if (!response.ok) throw new Error('공개 자료를 읽을 수 없습니다.');
-      const data = await response.json();
-      if (!Array.isArray(data.notes)) throw new Error('자료 형식이 맞지 않습니다.');
-      list.replaceChildren(...data.notes.map(note => {
-        const item = document.createElement('li');
-        const title = document.createElement('strong');
-        const content = document.createElement('span');
-        title.textContent = note.title;
-        content.textContent = note.content;
-        item.append(title, content);
-        return item;
-      }));
-    } catch (error) {
-      const item = document.createElement('li');
-      item.textContent = error.message;
-      list.replaceChildren(item);
-    }
-  </script>
+  
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script>
+  <script type="module" src="/auth.js"></script>
+
 </body>
 </html>

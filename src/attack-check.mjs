@@ -1,4 +1,8 @@
 export async function runAttackChecks(config) {
+  if (config.step === 3) {
+    return runStep3Checks(config)
+  }
+
   if (![1, 2].includes(config.step)) {
     throw new Error('이 단계의 공격 점검을 구현해 주세요.')
   }
@@ -72,6 +76,84 @@ export async function runAttackChecks(config) {
     expected: '첫 화면 nosniff 보안 헤더 확인',
     observed: nosniff?.toLowerCase() === 'nosniff'
       ? 'nosniff 확인됨' : 'nosniff 확인되지 않음'
+  })
+
+  return results
+}
+
+
+async function runStep3Checks(config) {
+  const app = new URL(config.publicAppUrl)
+
+  if (app.protocol !== 'https:' ||
+      app.hostname.endsWith('.example') ||
+      app.username || app.password ||
+      app.search || app.hash ||
+      app.pathname !== '/') {
+    throw new Error('실제 배포 주소를 확인해 주세요.')
+  }
+
+  const request = (path, options = {}) =>
+    fetch(new URL(path, app), {
+      redirect: 'error',
+      signal: AbortSignal.timeout(10000),
+      ...options
+    })
+
+  const results = []
+
+  for (const [attackId, headers] of [
+    ['anonymous_note_read', {}],
+    ['invalid_token_read', {
+      Authorization: 'Bearer invalid-token'
+    }]
+  ]) {
+    const res = await request('/api/memos', { headers })
+    const data = await res.json().catch(() => null)
+
+    const blocked = [401, 403].includes(res.status) &&
+      typeof data?.error === 'string' &&
+      !data.notes
+
+    results.push({
+      attackId,
+      expected: '인증 실패 시 자료 없는 401 또는 403 JSON 응답',
+      observed: `HTTP ${res.status}, ${blocked ? '인증 거부 확인' : '조건 미충족'}`
+    })
+  }
+
+  const staticRes = await request('/data.json')
+  const staticData = await staticRes.json().catch(() => null)
+
+  const staticBlocked = staticRes.status === 404 ||
+    (staticRes.ok &&
+     Array.isArray(staticData?.notes) &&
+     staticData.notes.length === 0)
+
+  results.push({
+    attackId: 'static_note_read',
+    expected: '공개 정적 메모 없음',
+    observed: `HTTP ${staticRes.status}, ${staticBlocked ? '조건 충족' : '조건 미충족'}`
+  })
+
+  const identityRes = await request('/aleph.json')
+  const identity = await identityRes.json().catch(() => null)
+
+  results.push({
+    attackId: 'deployment_identity',
+    expected: '배포 식별 JSON 및 step 3 확인',
+    observed: `HTTP ${identityRes.status}, ${identityRes.ok && identity?.step === 3 ? '조건 충족' : '조건 미충족'}`
+  })
+
+  const home = await request('/')
+  const nosniff = home.headers.get('x-content-type-options')
+
+  results.push({
+    attackId: 'security_header',
+    expected: 'nosniff 보안 헤더 확인',
+    observed: nosniff?.toLowerCase() === 'nosniff'
+      ? 'nosniff 확인됨'
+      : 'nosniff 확인되지 않음'
   })
 
   return results

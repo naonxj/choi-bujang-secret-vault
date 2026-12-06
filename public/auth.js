@@ -1,0 +1,209 @@
+const SUPABASE_URL =
+  'https://lxchfjgekplsumtzndwn.supabase.co'
+
+const SUPABASE_PUBLISHABLE_KEY =
+  'sb_publishable_cc5cDPTojkPXNpbaTV7qJw_eLKy0PG_'
+
+const supabase = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_PUBLISHABLE_KEY
+)
+
+const form = document.querySelector('#login-form')
+const message = document.querySelector('#auth-message')
+const section = document.querySelector('#memo-section')
+const status = document.querySelector('#user-status')
+const list = document.querySelector('#notes')
+
+let revision = 0
+let activeSession = null
+
+async function render(session) {
+  const current = ++revision
+  activeSession = session
+
+  form.hidden = Boolean(session)
+  section.hidden = !session
+  list.replaceChildren()
+  status.textContent = ''
+
+  if (!session) return
+
+  status.textContent = '로그인 상태: ' + session.user.email
+
+  try {
+    const response = await fetch('/api/memos', {
+      cache: 'no-store',
+      headers: {
+        Authorization: 'Bearer ' + session.access_token
+      }
+    })
+
+    if (!response.ok) {
+      throw new Error('자료를 불러올 수 없습니다.')
+    }
+
+    const data = await response.json()
+    const notes = Array.isArray(data) ? data : data.notes
+
+    if (current !== revision) return
+
+    list.replaceChildren(...notes.map(note => {
+      const item = document.createElement('li')
+      const title = document.createElement('strong')
+      const body = document.createElement('span')
+
+      title.textContent = note.title
+      body.textContent = note.body ?? note.content
+
+      const actions = document.createElement('div')
+        actions.className = 'memo-actions'
+
+        const edit = document.createElement('button')
+        edit.textContent = '수정'
+        edit.addEventListener('click', () => editMemo(note))
+
+        const remove = document.createElement('button')
+        remove.textContent = '삭제'
+        remove.className = 'delete-button'
+        remove.addEventListener('click', () => deleteMemo(note))
+
+        actions.append(edit, remove)
+        item.append(title, body, actions)
+      return item
+    }))
+  } catch {
+    if (current === revision) {
+      message.textContent = '자료 조회 실패'
+    }
+  }
+}
+
+supabase.auth.onAuthStateChange((_event, session) => {
+  message.textContent = ''
+  void render(session)
+})
+
+form.addEventListener('submit', async event => {
+  event.preventDefault()
+  message.textContent = '로그인 중입니다.'
+
+  const email = document.querySelector('#email').value
+  const password = document.querySelector('#password').value
+
+  const { error } = await supabase.auth.signInWithPassword({
+    email,
+    password
+  })
+
+  document.querySelector('#password').value = ''
+
+  if (error) {
+    message.textContent = '로그인 실패: ' + error.message
+  }
+})
+
+document.querySelector('#logout').addEventListener('click', async () => {
+  const { error } = await supabase.auth.signOut()
+
+  if (error) {
+    message.textContent = '로그아웃 실패: ' + error.message
+  } else {
+    message.textContent = '로그아웃되었습니다.'
+  }
+})
+
+const memoForm = document.querySelector('#memo-form')
+const memoMessage = document.querySelector('#memo-message')
+
+async function memoRequest(path, method, data) {
+  const { data: sessionData, error } =
+    await supabase.auth.getSession()
+
+  const session = sessionData.session
+
+  if (error || !session || !activeSession) {
+    throw new Error('로그인이 필요합니다.')
+  }
+
+  const response = await fetch(path, {
+    method,
+    cache: 'no-store',
+    headers: {
+      Authorization: 'Bearer ' + session.access_token,
+      'Content-Type': 'application/json'
+    },
+    ...(data ? { body: JSON.stringify(data) } : {})
+  })
+
+  const result = await response.json()
+
+  if (!response.ok) {
+    throw new Error(result.error || '요청 실패')
+  }
+
+  return result
+}
+
+memoForm.addEventListener('submit', async event => {
+  event.preventDefault()
+
+  try {
+    const title = document.querySelector('#memo-title').value
+    const body = document.querySelector('#memo-body').value
+
+    await memoRequest('/api/memos', 'POST', {
+      title,
+      body
+    })
+
+    memoForm.reset()
+
+    if (activeSession) await render(activeSession)
+
+    memoMessage.textContent = '메모 추가 성공'
+  } catch (error) {
+    memoMessage.textContent = error.message
+  }
+})
+
+async function editMemo(note) {
+  const title = prompt('수정할 제목', note.title)
+
+  if (title === null) return
+
+  const body = prompt('수정할 내용', note.body)
+
+  if (body === null) return
+
+  try {
+    await memoRequest(
+      '/api/memos/' + encodeURIComponent(note.id),
+      'PUT',
+      { title, body }
+    )
+
+    if (activeSession) await render(activeSession)
+
+    memoMessage.textContent = '메모 수정 성공'
+  } catch (error) {
+    memoMessage.textContent = error.message
+  }
+}
+
+async function deleteMemo(note) {
+  if (!confirm('이 메모를 삭제하시겠습니까?')) return
+
+  try {
+    await memoRequest(
+      '/api/memos/' + encodeURIComponent(note.id),
+      'DELETE'
+    )
+
+    if (activeSession) await render(activeSession)
+
+    memoMessage.textContent = '메모 삭제 성공'
+  } catch (error) {
+    memoMessage.textContent = error.message
+  }
+}

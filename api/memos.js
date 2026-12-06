@@ -79,6 +79,14 @@ export default async function handler(request, response) {
     }
 
     if (request.method === 'POST') {
+      if (Object.hasOwn(request.body ?? {}, 'owner_id') ||
+          Object.hasOwn(request.body ?? {}, 'userId') ||
+          Object.hasOwn(request.body ?? {}, 'role')) {
+        return response.status(403).json({
+          error: 'OWNER_OVERRIDE_FORBIDDEN'
+        })
+      }
+
       const { id = randomUUID(), title, body } =
         request.body ?? {}
 

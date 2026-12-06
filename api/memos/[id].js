@@ -63,15 +63,15 @@ export default async function handler(request, response) {
       }
     })
 
-    // 3단계 학습용 구현
-    // 개별 메모의 소유자 검사는 4단계에서 적용한다.
-    // 실제 개인정보를 저장하지 않는다.
+    // 4단계: 검증된 사용자 ID와 메모 소유자를 비교한다.
+    // 본인 소유의 메모만 조회, 수정, 삭제할 수 있다.
 
     if (request.method === 'GET') {
       const { data, error } = await supabase
         .from('notes')
         .select('id, title, content')
         .eq('id', id)
+        .eq('owner_id', identity.userId)
         .maybeSingle()
 
       if (error) {
@@ -94,6 +94,14 @@ export default async function handler(request, response) {
     }
 
     if (request.method === 'PUT') {
+      if (Object.hasOwn(request.body ?? {}, 'owner_id') ||
+          Object.hasOwn(request.body ?? {}, 'userId') ||
+          Object.hasOwn(request.body ?? {}, 'role')) {
+        return response.status(403).json({
+          error: 'OWNER_OVERRIDE_FORBIDDEN'
+        })
+      }
+
       const { title, body } = request.body ?? {}
 
       if (typeof title !== 'string' ||
@@ -112,6 +120,7 @@ export default async function handler(request, response) {
           content: body
         })
         .eq('id', id)
+        .eq('owner_id', identity.userId)
         .select('id, title, content')
         .maybeSingle()
 
@@ -139,6 +148,7 @@ export default async function handler(request, response) {
         .from('notes')
         .delete()
         .eq('id', id)
+        .eq('owner_id', identity.userId)
         .select('id')
         .maybeSingle()
 

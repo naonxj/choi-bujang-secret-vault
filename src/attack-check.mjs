@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs'
 export async function runAttackChecks(config) {
-  if (config.step === 3) {
+  if ([3, 4].includes(config.step)) {
     return runStep3Checks(config)
   }
 
@@ -141,8 +142,8 @@ async function runStep3Checks(config) {
 
   results.push({
     attackId: 'deployment_identity',
-    expected: '배포 식별 JSON 및 step 3 확인',
-    observed: `HTTP ${identityRes.status}, ${identityRes.ok && identity?.step === 3 ? '조건 충족' : '조건 미충족'}`
+    expected: `배포 식별 JSON 및 step ${config.step} 확인`,
+    observed: `HTTP ${identityRes.status}, ${identityRes.ok && identity?.step === config.step ? '조건 충족' : '조건 미충족'}`
   })
 
   const home = await request('/')
@@ -155,6 +156,41 @@ async function runStep3Checks(config) {
       ? 'nosniff 확인됨'
       : 'nosniff 확인되지 않음'
   })
+
+
+  if (config.step === 4) {
+    const source = readFileSync(
+      new URL('../public/auth.js', import.meta.url),
+      'utf8'
+    )
+
+    const key = source.match(/sb_publishable_[A-Za-z0-9_-]+/)?.[0]
+
+    if (key) {
+      const dbUrl = new URL(config.identityProvider.issuer).origin
+
+      const res = await fetch(
+        dbUrl + '/rest/v1/notes?select=id',
+        {
+          headers: { apikey: key },
+          redirect: 'error',
+          signal: AbortSignal.timeout(10000)
+        }
+      )
+
+      results.push({
+        attackId: 'anon_direct_data_read',
+        expected: 'anon 역할의 직접 Data API 접근 거부',
+        observed: `HTTP ${res.status}, ${[401, 403].includes(res.status) ? '접근 거부 확인' : '조건 미충족'}`
+      })
+    } else {
+      results.push({
+        attackId: 'anon_direct_data_read',
+        expected: 'anon 역할의 직접 Data API 접근 거부',
+        observed: '미실행: 공개 키 확인 불가'
+      })
+    }
+  }
 
   return results
 }

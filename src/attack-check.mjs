@@ -164,7 +164,8 @@ async function runStep3Checks(config) {
       'utf8'
     )
 
-    const key = source.match(/sb_publishable_[A-Za-z0-9_-]+/)?.[0]
+    const key = process.env.SUPABASE_PUBLISHABLE_KEY ||
+      source.match(/sb_publishable_[A-Za-z0-9_-]+/)?.[0]
 
     if (key) {
       const dbUrl = new URL(config.identityProvider.issuer).origin

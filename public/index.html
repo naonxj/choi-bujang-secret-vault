@@ -52,13 +52,13 @@
 </head>
 <body>
   <main>
-    <div class="eyebrow">BYTE BACK · 3단계 사용자 인증</div>
+    <div class="eyebrow">BYTE BACK · 5단계 서버 중심 접근 제어</div>
     <h1>점령된 자료실</h1>
     <p>가상 자료를 서버 데이터베이스로 이전했습니다. 아래 기록은 모두 실습을 위해 만든 가상 자료입니다.</p>
 
     <div class="notice">
       자료를 열람하려면 로그인해야 합니다.
-      서버에서 로그인 토큰을 검증합니다.
+      로그인과 자료 요청을 서버에서 처리합니다.
     </div>
 
     <form id="login-form" hidden>
@@ -90,7 +90,7 @@
     </section>
   </main>
   
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script>
+  
   <script type="module" src="/auth.js"></script>
 
 </body>

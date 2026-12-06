@@ -14,7 +14,8 @@
     "POST /api/memos",
     "GET /api/memos/:id",
     "PUT /api/memos/:id",
-    "DELETE /api/memos/:id"
+    "DELETE /api/memos/:id",
+    "POST /api/auth"
   ],
   "originalApiUrl": "https://lxchfjgekplsumtzndwn.supabase.co/rest/v1/notes",
   "restoreRoute": null

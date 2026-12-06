@@ -1,14 +1,3 @@
-const SUPABASE_URL =
-  'https://lxchfjgekplsumtzndwn.supabase.co'
-
-const SUPABASE_PUBLISHABLE_KEY =
-  'sb_publishable_cc5cDPTojkPXNpbaTV7qJw_eLKy0PG_'
-
-const supabase = window.supabase.createClient(
-  SUPABASE_URL,
-  SUPABASE_PUBLISHABLE_KEY
-)
-
 const form = document.querySelector('#login-form')
 const message = document.querySelector('#auth-message')
 const section = document.querySelector('#memo-section')
@@ -79,37 +68,108 @@ async function render(session) {
   }
 }
 
-supabase.auth.onAuthStateChange((_event, session) => {
-  message.textContent = ''
-  void render(session)
-})
+
+let refreshPromise = null
+
+async function authRequest(data, token = null) {
+  const response = await fetch('/api/auth', {
+    method: 'POST',
+    cache: 'no-store',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: 'Bearer ' + token } : {})
+    },
+    body: JSON.stringify(data)
+  })
+
+  const result = await response.json()
+
+  if (!response.ok) {
+    throw new Error(result.error || '인증 요청 실패')
+  }
+
+  return result
+}
+
+function saveSession(session) {
+  activeSession = session
+}
+
+async function getSession() {
+  if (!activeSession) {
+    throw new Error('로그인이 필요합니다.')
+  }
+
+  if (activeSession.expires_at * 1000 > Date.now() + 60000) {
+    return activeSession
+  }
+
+  if (!refreshPromise) {
+    const previous = activeSession
+
+    refreshPromise = authRequest({
+      action: 'refresh',
+      refresh_token: previous.refresh_token
+    }).then(result => {
+      if (activeSession !== previous) {
+        throw new Error('세션이 변경되었습니다.')
+      }
+
+      saveSession(result.session)
+      return result.session
+    }).finally(() => {
+      refreshPromise = null
+    })
+  }
+
+  return refreshPromise
+}
 
 form.addEventListener('submit', async event => {
   event.preventDefault()
+
+  const button = form.querySelector('button')
+  button.disabled = true
   message.textContent = '로그인 중입니다.'
 
-  const email = document.querySelector('#email').value
-  const password = document.querySelector('#password').value
+  try {
+    const result = await authRequest({
+      action: 'login',
+      email: document.querySelector('#email').value,
+      password: document.querySelector('#password').value
+    })
 
-  const { error } = await supabase.auth.signInWithPassword({
-    email,
-    password
-  })
+    saveSession(result.session)
+    message.textContent = ''
+    await render(result.session)
 
-  document.querySelector('#password').value = ''
-
-  if (error) {
-    message.textContent = '로그인 실패: ' + error.message
+  } catch {
+    message.textContent = '로그인 실패'
+  } finally {
+    document.querySelector('#password').value = ''
+    button.disabled = false
   }
 })
 
 document.querySelector('#logout').addEventListener('click', async () => {
-  const { error } = await supabase.auth.signOut()
+  const button = document.querySelector('#logout')
+  button.disabled = true
 
-  if (error) {
-    message.textContent = '로그아웃 실패: ' + error.message
-  } else {
+  try {
+    const session = await getSession()
+
+    await authRequest({
+      action: 'logout'
+    }, session.access_token)
+
     message.textContent = '로그아웃되었습니다.'
+
+  } catch {
+    message.textContent = '화면 로그아웃 완료. 서버 세션 종료는 확인되지 않았습니다.'
+  } finally {
+    saveSession(null)
+    await render(null)
+    button.disabled = false
   }
 })
 
@@ -117,14 +177,7 @@ const memoForm = document.querySelector('#memo-form')
 const memoMessage = document.querySelector('#memo-message')
 
 async function memoRequest(path, method, data) {
-  const { data: sessionData, error } =
-    await supabase.auth.getSession()
-
-  const session = sessionData.session
-
-  if (error || !session || !activeSession) {
-    throw new Error('로그인이 필요합니다.')
-  }
+  const session = await getSession()
 
   const response = await fetch(path, {
     method,
@@ -207,3 +260,4 @@ async function deleteMemo(note) {
     memoMessage.textContent = error.message
   }
 }
+\nvoid render(null)\n

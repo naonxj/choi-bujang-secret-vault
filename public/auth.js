@@ -260,4 +260,5 @@ async function deleteMemo(note) {
     memoMessage.textContent = error.message
   }
 }
-\nvoid render(null)\n
+
+void render(null)

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 export async function runAttackChecks(config) {
-  if ([3, 4].includes(config.step)) {
+  if ([3, 4, 5].includes(config.step)) {
     return runStep3Checks(config)
   }
 
@@ -158,7 +158,7 @@ async function runStep3Checks(config) {
   })
 
 
-  if (config.step === 4) {
+  if ([4, 5].includes(config.step)) {
     const source = readFileSync(
       new URL('../public/auth.js', import.meta.url),
       'utf8'
@@ -169,8 +169,22 @@ async function runStep3Checks(config) {
     if (key) {
       const dbUrl = new URL(config.identityProvider.issuer).origin
 
+      const originalUrl = config.step === 5
+        ? new URL(config.originalApiUrl)
+        : new URL('/rest/v1/notes', dbUrl)
+
+      if (originalUrl.protocol !== 'https:' ||
+          originalUrl.origin !== dbUrl ||
+          originalUrl.pathname !== '/rest/v1/notes' ||
+          originalUrl.username || originalUrl.password ||
+          originalUrl.search || originalUrl.hash) {
+        throw new Error('원본 자료 API 주소를 확인해 주세요.')
+      }
+
+      originalUrl.searchParams.set('select', 'id')
+
       const res = await fetch(
-        dbUrl + '/rest/v1/notes?select=id',
+        originalUrl,
         {
           headers: { apikey: key },
           redirect: 'error',
@@ -190,6 +204,19 @@ async function runStep3Checks(config) {
         observed: '미실행: 공개 키 확인 불가'
       })
     }
+  }
+
+
+  if (config.step === 5) {
+    const routes = config.allowedRoutes
+
+    results.push({
+      attackId: 'allowed_routes_check',
+      expected: 'allowedRoutes에 자료 API 경로 등록',
+      observed: Array.isArray(routes) && routes.length > 0
+        ? `허용 경로 ${routes.length}개 등록 확인`
+        : '허용 경로 미등록'
+    })
   }
 
   return results

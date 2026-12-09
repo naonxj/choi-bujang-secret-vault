@@ -1,0 +1,50 @@
+[
+  {
+    "name": "SQL Injection",
+    "mitre": "T1190",
+    "conditions": [
+      "SQL syntax embedded in HTTP request parameters",
+      "Suspicious combinations of SQL keywords and operators",
+      "Repeated suspicious requests from the same source IP"
+    ],
+    "evidence": "SQL injection attempts to alter database operations through crafted application input.",
+    "reference": "https://attack.mitre.org/techniques/T1190/",
+    "additionalReference": "https://community.owasp.org/attacks/SQL_Injection"
+  },
+  {
+    "name": "Cross-Site Scripting",
+    "mitre": "T1190",
+    "conditions": [
+      "Script tags embedded in HTTP request parameters",
+      "Suspicious executable script expressions",
+      "Repeated suspicious requests from the same source IP"
+    ],
+    "evidence": "Cross-site scripting injects script content into vulnerable web applications.",
+    "reference": "https://attack.mitre.org/techniques/T1190/",
+    "additionalReference": "https://community.owasp.org/attacks/xss/"
+  },
+  {
+    "name": "Path Traversal",
+    "mitre": "T1190",
+    "conditions": [
+      "Repeated parent directory traversal sequences",
+      "Suspicious attempts to access files outside permitted paths",
+      "Repeated suspicious requests from the same source IP"
+    ],
+    "evidence": "Path traversal attempts to escape permitted directories through manipulated path input.",
+    "reference": "https://attack.mitre.org/techniques/T1190/",
+    "additionalReference": "https://top10proactive.owasp.org/the-top-10/c3-validate-input-and-handle-exceptions/"
+  },
+  {
+    "name": "Command Injection",
+    "mitre": "T1190",
+    "conditions": [
+      "Suspicious command separators in web request input",
+      "Repeated requests containing command injection indicators",
+      "Repeated suspicious requests from the same source IP"
+    ],
+    "evidence": "Command injection attempts to execute unintended system commands through vulnerable application input.",
+    "reference": "https://attack.mitre.org/techniques/T1190/",
+    "additionalReference": "https://owasp.org/www-community/attacks/Command_Injection"
+  }
+]

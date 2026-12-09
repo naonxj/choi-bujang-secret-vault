@@ -1,0 +1,26 @@
+[
+  {
+    "name": "Password Guessing",
+    "mitre": "T1110.001",
+    "conditions": [
+      "Repeated authentication failures",
+      "Same source IP address",
+      "Same target account",
+      "Failures concentrated within a short period"
+    ],
+    "evidence": "MITRE ATT&CK T1110.001 describes repetitive password guessing against an account.",
+    "reference": "https://attack.mitre.org/techniques/T1110/001/"
+  },
+  {
+    "name": "Password Spraying",
+    "mitre": "T1110.003",
+    "conditions": [
+      "Authentication failures across multiple accounts",
+      "Same source IP address",
+      "Same password or small set of passwords when corroborated",
+      "Multiple accounts targeted within a short period"
+    ],
+    "evidence": "MITRE ATT&CK T1110.003 describes using one or a small set of passwords against multiple accounts.",
+    "reference": "https://attack.mitre.org/techniques/T1110/003/"
+  }
+]

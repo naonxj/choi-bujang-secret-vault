@@ -206,3 +206,39 @@
 - 브라우저 세션은 메모리에 보관하며 새로고침 시 다시 로그인한다.
 - 원본 Data API 자기 점검에는 로컬 환경변수로 공개 키를 전달한다.
 - 로그인 및 CRUD의 실제 배포 검증은 별도로 수행한다.
+
+## 보너스 XDR-01 - 무차별 로그인 공격 탐지
+
+### 구현 내용
+- Wazuh 형식의 시험 경보에서 시각, 출발지 IP, 계정, 규칙 수준, 설명을 추출한다.
+- MITRE ATT&CK T1110 기반 Password Guessing 및 Password Spraying 패턴을 정의한다.
+- 한글 경보 설명, 로그인 실패 횟수, 규칙 수준 및 공격 신호를 종합적으로 판단한다.
+- 확신도 0.85 이상은 block, 0.5 이상은 alert, 그 미만은 record로 처리한다.
+- decide.mjs는 외부 패키지, 파일 입출력 및 네트워크 연결 없이 독립적으로 작동한다.
+- respond.mjs는 명확한 공격에 대해서만 임시 IP 거부 규칙을 생성한다.
+- 임시 거부 규칙에는 15분의 만료 시간과 근거 경보 ID를 포함한다.
+- 공격 및 의심 이벤트는 xdr/alerts.log에 기록한다.
+- 원본 경보와 기존 ZTNA 판정기 규칙을 보존한다.
+
+### 재실행 방법
+- node xdr/brute-force/read-alerts.mjs
+- node --check xdr/brute-force/decide.mjs
+- npm run xdr:run -- brute-force
+- xdr/brute-force/result.json의 counts를 확인한다.
+
+### 로컬 검증 결과
+- 전체 시험 경보: 28건
+- block: 10건
+- alert: 9건
+- record: 9건
+- 임시 IP 거부 규칙: 9개
+- 정상 이벤트 오차단: 0건
+- 차단 주소 검사: PASS
+- 차단 만료 검사: PASS
+
+### 검증 범위 및 한계
+- 시험 경보는 수업용 가상 데이터이며 실제 운영 로그가 아니다.
+- 임시 거부 규칙은 메모리에서 관리한다.
+- 기존 ZTNA 요청 계약에 출발지 IP 필드가 없어 실제 운영 엔진 연동은 완료하지 않았다.
+- 로컬 검증 결과는 실제 심판 판정과 구분한다.
+

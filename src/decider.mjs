@@ -1,3 +1,5 @@
+import { identifyResource, RESOURCES } from './resources.mjs';
+
 // ALEPH SDP 엔진이 확인한 요청만 받는 학생 판정기입니다.
 // 6단계: 등록된 기기만 허용합니다.
 // 브라우저가 전달한 사용자 정보나 기기 상태를 별도로 신뢰하지 않습니다.
@@ -5,6 +7,7 @@
 export const RULE_IDS = Object.freeze([
   'device_registered',
   'step_up_required',
+  'resource_access',
 ]);
 
 
@@ -57,6 +60,44 @@ function readVerifiedSignals(request) {
   };
 }
 
+
+// 8단계: 서비스, 메서드, 실제 경로와 경로 모양을 함께 검사합니다.
+function isResourceAllowed(request) {
+  // 쿼리 문자열을 통한 기능 선택을 허용하지 않습니다.
+  if (request.queryLength !== 0) {
+    return false;
+  }
+
+  const resource = identifyResource(
+    request.service,
+    request.path
+  );
+
+  if (!resource) {
+    return false;
+  }
+
+  if (resource.type === RESOURCES.MEMO) {
+    const expectedRoute =
+      request.path.slice(
+        0,
+        request.path.lastIndexOf('/') + 1
+      ) + ':id';
+
+    return request.route ===
+      `${request.method} ${expectedRoute}` &&
+      ['GET', 'PUT', 'DELETE'].includes(request.method);
+  }
+
+  if (resource.type === RESOURCES.CLASS_NOTICE) {
+    return request.method === 'GET' &&
+      request.route === `GET ${request.path}`;
+  }
+
+  // 메모 전체 목록, 강사 자료 및 기타 구역은 거부합니다.
+  return false;
+}
+
 export async function decide(request) {
   const respond = (decision, reasonCode, ruleIds) => ({
     schema: 'aleph.decision.v1',
@@ -72,6 +113,16 @@ export async function decide(request) {
       'deny',
       'device_not_registered',
       ['device_registered']
+    );
+  }
+
+
+  // 8단계: 허용된 자원과 경로만 접근할 수 있습니다.
+  if (!isResourceAllowed(request)) {
+    return respond(
+      'deny',
+      'route_not_allowed',
+      ['device_registered', 'resource_access']
     );
   }
 
@@ -111,20 +162,20 @@ export async function decide(request) {
       return respond(
         'step_up',
         'step_up_required',
-        ['device_registered', 'step_up_required']
+        ['device_registered', 'resource_access', 'step_up_required']
       );
     }
 
     return respond(
       'allow',
       'approved',
-      ['device_registered', 'step_up_required']
+      ['device_registered', 'resource_access', 'step_up_required']
     );
   }
 
   return respond(
     'allow',
     'approved',
-    ['device_registered']
+    ['device_registered', 'resource_access']
   );
 }

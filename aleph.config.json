@@ -1,22 +1,20 @@
 {
-  "step": 7,
-  "repoUrl": "https://github.com/naonxj/choi-bujang-secret-vault",
-  "publicAppUrl": "https://choi-bujang-secret-vault-two-livid.vercel.app",
-  "sampleMarker": "SAMPLE_NOTE_1",
-  "judgeIssuer": "https://aleph-judge-production.up.railway.app/defense/judge",
-  "identityProvider": {
-    "issuer": "https://lxchfjgekplsumtzndwn.supabase.co/auth/v1",
-    "audience": "authenticated",
-    "jwksUrl": "https://lxchfjgekplsumtzndwn.supabase.co/auth/v1/.well-known/jwks.json"
-  },
-  "allowedRoutes": [
-    "GET /api/memos",
-    "POST /api/memos",
-    "GET /api/memos/:id",
-    "PUT /api/memos/:id",
-    "DELETE /api/memos/:id",
-    "POST /api/auth"
-  ],
-  "originalApiUrl": "https://lxchfjgekplsumtzndwn.supabase.co/rest/v1/notes",
-  "restoreRoute": null
+    "step":  8,
+    "repoUrl":  "https://github.com/naonxj/choi-bujang-secret-vault",
+    "publicAppUrl":  "https://choi-bujang-secret-vault-two-livid.vercel.app",
+    "sampleMarker":  "SAMPLE_NOTE_1",
+    "judgeIssuer":  "https://aleph-judge-production.up.railway.app/defense/judge",
+    "identityProvider":  {
+                             "issuer":  "https://lxchfjgekplsumtzndwn.supabase.co/auth/v1",
+                             "audience":  "authenticated",
+                             "jwksUrl":  "https://lxchfjgekplsumtzndwn.supabase.co/auth/v1/.well-known/jwks.json"
+                         },
+    "allowedRoutes":  [
+                          "GET /api/memos/:id",
+                          "PUT /api/memos/:id",
+                          "DELETE /api/memos/:id",
+                          "GET /api/notices"
+                      ],
+    "originalApiUrl":  "https://lxchfjgekplsumtzndwn.supabase.co/rest/v1/notes",
+    "restoreRoute":  null
 }

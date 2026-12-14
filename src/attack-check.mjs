@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 export async function runAttackChecks(config) {
-  if ([3, 4, 5, 6, 7].includes(config.step)) {
+  if ([3, 4, 5, 6, 7, 8].includes(config.step)) {
     return runStep3Checks(config)
   }
 
@@ -158,7 +158,7 @@ async function runStep3Checks(config) {
   })
 
 
-  if ([4, 5, 6, 7].includes(config.step)) {
+  if ([4, 5, 6, 7, 8].includes(config.step)) {
     const source = readFileSync(
       new URL('../public/auth.js', import.meta.url),
       'utf8'
@@ -221,7 +221,7 @@ async function runStep3Checks(config) {
   }
 
 
-  if ([6, 7].includes(config.step)) {
+  if ([6, 7, 8].includes(config.step)) {
     const { decide, RULE_IDS } = await import('./decider.mjs')
     const { checkDecider } = await import('../scripts/decider-test.mjs')
 
@@ -256,7 +256,7 @@ async function runStep3Checks(config) {
   }
 
 
-  if (config.step === 7) {
+  if ([7, 8].includes(config.step)) {
     const { decide, RULE_IDS } = await import('./decider.mjs')
     const { checkDecider } = await import('../scripts/decider-test.mjs')
 
@@ -293,6 +293,89 @@ async function runStep3Checks(config) {
       attackId: 'live_step_up_enforcement',
       expected: '실제 추가 인증 전 자료 차단 및 새 로그인 후 허용',
       observed: '미실행: 운영 엔진의 실제 재인증 검증 환경 미확인'
+    })
+  }
+
+
+  if (config.step === 8) {
+    const { decide, RULE_IDS } = await import('./decider.mjs')
+    const { fixtureRequests } = await import('../scripts/fixture-7.mjs')
+    const { randomUUID } = await import('node:crypto')
+
+    const { normal } = fixtureRequests()
+
+    const cases = [
+      ['single_memo_access', 'notes', 'GET',
+        '/api/memos/demo', 'GET /api/memos/:id', 'allow'],
+
+      ['memo_collection_denied', 'notes', 'GET',
+        '/api/memos', 'GET /api/memos', 'deny'],
+
+      ['class_notice_read', 'notices', 'GET',
+        '/api/notices', 'GET /api/notices', 'allow'],
+
+      ['class_notice_write_denied', 'notices', 'PUT',
+        '/api/notices', 'PUT /api/notices', 'deny'],
+
+      ['instructor_zone_denied', 'instructor', 'GET',
+        '/api/instructor/demo', 'GET /api/instructor/:id', 'deny']
+    ]
+
+    for (const [attackId, service, method, path, route, expected] of cases) {
+      const input = {
+        ...normal,
+        requestId: randomUUID(),
+        service,
+        method,
+        path,
+        route,
+        queryLength: 0
+      }
+
+      const output = await decide(input)
+
+      const passed =
+        output.decision === expected &&
+        output.requestId === input.requestId &&
+        output.schema === 'aleph.decision.v1' &&
+        Object.keys(output).sort().join(',') ===
+          'decision,reasonCode,requestId,ruleIds,schema' &&
+        Array.isArray(output.ruleIds) &&
+        output.ruleIds.length > 0 &&
+        output.ruleIds.every(id => RULE_IDS.includes(id))
+
+      results.push({
+        attackId,
+        expected: `자원별 가상 요청 ${expected}`,
+        observed: `로컬 가상 요청 ${output.decision}, ${passed ? '검사 통과' : '검사 실패'}`
+      })
+    }
+
+    const endpoints = [
+      ['anonymous_notice_read', '/api/notices'],
+      ['anonymous_instructor_read', '/api/instructor/demo']
+    ]
+
+    for (const [attackId, path] of endpoints) {
+      const res = await request(path)
+      const data = await res.json().catch(() => null)
+
+      const blocked =
+        [401, 403].includes(res.status) &&
+        typeof data?.error === 'string' &&
+        Object.keys(data).length === 1
+
+      results.push({
+        attackId,
+        expected: '미인증 요청에 자료 없는 401 또는 403 응답',
+        observed: `HTTP ${res.status}, ${blocked ? '접근 거부 확인' : '조건 미충족'}`
+      })
+    }
+
+    results.push({
+      attackId: 'cross_owner_api_access',
+      expected: '실제 로그인 사용자 간 타인 메모 접근 거부',
+      observed: '미실행: 두 사용자 인증 세션을 이용한 별도 API 검증 필요'
     })
   }
 

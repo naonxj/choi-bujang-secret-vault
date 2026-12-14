@@ -1,3 +1,6 @@
+import { identifyResource, RESOURCES } from '../../src/resources.mjs'
+import { denyAccess } from '../../src/access-control.mjs'
+
 import { createClient } from '@supabase/supabase-js'
 import { createLoginVerifier } from '../../src/verify-login.mjs'
 import { readFileSync } from 'node:fs'
@@ -49,6 +52,24 @@ export default async function handler(request, response) {
 
     const id = request.query.id
 
+    const rawPath = (request.url ?? '').split('?')[0]
+
+    const resource = identifyResource('notes', rawPath)
+
+    if (!resource ||
+        resource.type !== RESOURCES.MEMO ||
+        resource.id !== id) {
+      return denyAccess(
+        response, 403, 'RESOURCE_ACCESS_DENIED', 'memo'
+      )
+    }
+
+    if ((request.url ?? '').includes('?')) {
+      return denyAccess(
+        response, 403, 'QUERY_NOT_ALLOWED', 'memo'
+      )
+    }
+
     if (typeof id !== 'string' || !UUID.test(id)) {
       return response.status(400).json({
         error: 'INVALID_MEMO_ID'
@@ -81,9 +102,7 @@ export default async function handler(request, response) {
       }
 
       if (!data) {
-        return response.status(404).json({
-          error: 'MEMO_NOT_FOUND'
-        })
+        return denyAccess(response, 404, 'MEMO_NOT_FOUND', 'memo')
       }
 
       return response.status(200).json({
@@ -97,9 +116,7 @@ export default async function handler(request, response) {
       if (Object.hasOwn(request.body ?? {}, 'owner_id') ||
           Object.hasOwn(request.body ?? {}, 'userId') ||
           Object.hasOwn(request.body ?? {}, 'role')) {
-        return response.status(403).json({
-          error: 'OWNER_OVERRIDE_FORBIDDEN'
-        })
+        return denyAccess(response, 403, 'OWNER_OVERRIDE_FORBIDDEN', 'memo')
       }
 
       const { title, body } = request.body ?? {}
@@ -131,9 +148,7 @@ export default async function handler(request, response) {
       }
 
       if (!data) {
-        return response.status(404).json({
-          error: 'MEMO_NOT_FOUND'
-        })
+        return denyAccess(response, 404, 'MEMO_NOT_FOUND', 'memo')
       }
 
       return response.status(200).json({
@@ -159,9 +174,7 @@ export default async function handler(request, response) {
       }
 
       if (!data) {
-        return response.status(404).json({
-          error: 'MEMO_NOT_FOUND'
-        })
+        return denyAccess(response, 404, 'MEMO_NOT_FOUND', 'memo')
       }
 
       return response.status(200).json({

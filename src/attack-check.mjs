@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 export async function runAttackChecks(config) {
-  if ([3, 4, 5, 6, 7, 8].includes(config.step)) {
+  if ([3, 4, 5, 6, 7, 8, 9].includes(config.step)) {
     return runStep3Checks(config)
   }
 
@@ -158,7 +158,7 @@ async function runStep3Checks(config) {
   })
 
 
-  if ([4, 5, 6, 7, 8].includes(config.step)) {
+  if ([4, 5, 6, 7, 8, 9].includes(config.step)) {
     const source = readFileSync(
       new URL('../public/auth.js', import.meta.url),
       'utf8'
@@ -221,7 +221,7 @@ async function runStep3Checks(config) {
   }
 
 
-  if ([6, 7, 8].includes(config.step)) {
+  if ([6, 7, 8, 9].includes(config.step)) {
     const { decide, RULE_IDS } = await import('./decider.mjs')
     const { checkDecider } = await import('../scripts/decider-test.mjs')
 
@@ -256,7 +256,7 @@ async function runStep3Checks(config) {
   }
 
 
-  if ([7, 8].includes(config.step)) {
+  if ([7, 8, 9].includes(config.step)) {
     const { decide, RULE_IDS } = await import('./decider.mjs')
     const { checkDecider } = await import('../scripts/decider-test.mjs')
 
@@ -297,7 +297,7 @@ async function runStep3Checks(config) {
   }
 
 
-  if (config.step === 8) {
+  if ([8, 9].includes(config.step)) {
     const { decide, RULE_IDS } = await import('./decider.mjs')
     const { fixtureRequests } = await import('../scripts/fixture-7.mjs')
     const { randomUUID } = await import('node:crypto')
@@ -376,6 +376,92 @@ async function runStep3Checks(config) {
       attackId: 'cross_owner_api_access',
       expected: '실제 로그인 사용자 간 타인 메모 접근 거부',
       observed: '미실행: 두 사용자 인증 세션을 이용한 별도 API 검증 필요'
+    })
+  }
+
+
+  if (config.step === 9) {
+    const resourceIds = new Set([
+      'single_memo_access',
+      'memo_collection_denied',
+      'class_notice_read',
+      'class_notice_write_denied',
+      'instructor_zone_denied'
+    ])
+
+    const resourceChecks = results.filter(
+      item => resourceIds.has(item.attackId)
+    )
+
+    const passedCount = resourceChecks.filter(
+      item => item.observed.endsWith('검사 통과')
+    ).length
+
+    // 실행한 8단계 자원 시험 5건을 하나로 통합합니다.
+    for (let i = results.length - 1; i >= 0; i--) {
+      if (resourceIds.has(results[i].attackId)) {
+        results.splice(i, 1)
+      }
+    }
+
+    results.push({
+      attackId: 'resource_policy_regression',
+      expected: '8단계 자원별 가상 요청 5건 통과',
+      observed: `로컬 가상 요청 ${passedCount}/${resourceChecks.length}건 통과`
+    })
+
+    const { detect } = await import('./detect.mjs')
+    const { checkDetection } = await import('../scripts/detect-test.mjs')
+
+    const checks = await checkDetection(detect)
+
+    const groups = [
+      {
+        attackId: 'burst_read_detection',
+        expected: '121건 및 200건 폭주 조회 회수 제안',
+        names: [
+          '10분 안에 121건',
+          '폭주 조회 200건'
+        ]
+      },
+      {
+        attackId: 'normal_read_observe',
+        expected: '정상 조회 및 정확히 120건 조회 observe',
+        names: [
+          '정상 조회 30건',
+          '10분 안에 120건'
+        ]
+      },
+      {
+        attackId: 'burst_scope_isolation',
+        expected: '서로 다른 사용자 및 10분 밖 사건 합산 방지',
+        names: [
+          '서로 다른 사용자 각 100건',
+          '10분 밖으로 흩어진 조회 200건'
+        ]
+      }
+    ]
+
+    for (const group of groups) {
+      const selected = group.names.map(
+        name => checks.find(item => item.name === name)
+      )
+
+      const passed = selected.filter(
+        item => item?.passed === true
+      ).length
+
+      results.push({
+        attackId: group.attackId,
+        expected: group.expected,
+        observed: `로컬 가상 사건 ${passed}/${group.names.length}건 통과`
+      })
+    }
+
+    results.push({
+      attackId: 'live_revocation_enforcement',
+      expected: '운영 엔진의 회수 집행 및 정상 기기 유지',
+      observed: '미실행: 운영 엔진 사건 전달 및 회수 집행 연동 필요'
     })
   }
 

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 export async function runAttackChecks(config) {
-  if ([3, 4, 5, 6].includes(config.step)) {
+  if ([3, 4, 5, 6, 7].includes(config.step)) {
     return runStep3Checks(config)
   }
 
@@ -158,7 +158,7 @@ async function runStep3Checks(config) {
   })
 
 
-  if ([4, 5, 6].includes(config.step)) {
+  if ([4, 5, 6, 7].includes(config.step)) {
     const source = readFileSync(
       new URL('../public/auth.js', import.meta.url),
       'utf8'
@@ -221,7 +221,7 @@ async function runStep3Checks(config) {
   }
 
 
-  if (config.step === 6) {
+  if ([6, 7].includes(config.step)) {
     const { decide, RULE_IDS } = await import('./decider.mjs')
     const { checkDecider } = await import('../scripts/decider-test.mjs')
 
@@ -252,6 +252,47 @@ async function runStep3Checks(config) {
       observed: unregistered?.passed
         ? '로컬 가상 요청 deny 및 device_not_registered 확인'
         : '로컬 가상 요청 검사 실패'
+    })
+  }
+
+
+  if (config.step === 7) {
+    const { decide, RULE_IDS } = await import('./decider.mjs')
+    const { checkDecider } = await import('../scripts/decider-test.mjs')
+
+    const checks = await checkDecider({
+      decide,
+      ruleIds: RULE_IDS
+    })
+
+    const suspicious = checks.find(
+      item => item.name === '복합 이상 접속'
+    )
+
+    const reverified = checks.find(
+      item => item.name === '다시 확인한 복합 이상 접속'
+    )
+
+    results.push({
+      attackId: 'compound_risk_step_up',
+      expected: '복합 이상 가상 요청 step_up 및 step_up_required',
+      observed: suspicious?.passed
+        ? '로컬 가상 요청 추가 확인 판정 통과'
+        : '로컬 가상 요청 검사 실패'
+    })
+
+    results.push({
+      attackId: 'reverified_access',
+      expected: '추가 확인된 복합 이상 가상 요청 allow',
+      observed: reverified?.passed
+        ? '로컬 가상 요청 허용 판정 통과'
+        : '로컬 가상 요청 검사 실패'
+    })
+
+    results.push({
+      attackId: 'live_step_up_enforcement',
+      expected: '실제 추가 인증 전 자료 차단 및 새 로그인 후 허용',
+      observed: '미실행: 운영 엔진의 실제 재인증 검증 환경 미확인'
     })
   }
 

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 export async function runAttackChecks(config) {
-  if ([3, 4, 5].includes(config.step)) {
+  if ([3, 4, 5, 6].includes(config.step)) {
     return runStep3Checks(config)
   }
 
@@ -158,7 +158,7 @@ async function runStep3Checks(config) {
   })
 
 
-  if ([4, 5].includes(config.step)) {
+  if ([4, 5, 6].includes(config.step)) {
     const source = readFileSync(
       new URL('../public/auth.js', import.meta.url),
       'utf8'
@@ -170,7 +170,7 @@ async function runStep3Checks(config) {
     if (key) {
       const dbUrl = new URL(config.identityProvider.issuer).origin
 
-      const originalUrl = config.step === 5
+      const originalUrl = config.step >= 5
         ? new URL(config.originalApiUrl)
         : new URL('/rest/v1/notes', dbUrl)
 
@@ -208,7 +208,7 @@ async function runStep3Checks(config) {
   }
 
 
-  if (config.step === 5) {
+  if (config.step >= 5) {
     const routes = config.allowedRoutes
 
     results.push({
@@ -217,6 +217,41 @@ async function runStep3Checks(config) {
       observed: Array.isArray(routes) && routes.length > 0
         ? `허용 경로 ${routes.length}개 등록 확인`
         : '허용 경로 미등록'
+    })
+  }
+
+
+  if (config.step === 6) {
+    const { decide, RULE_IDS } = await import('./decider.mjs')
+    const { checkDecider } = await import('../scripts/decider-test.mjs')
+
+    const checks = await checkDecider({
+      decide,
+      ruleIds: RULE_IDS
+    })
+
+    const registered = checks.find(
+      item => item.name === '등록 기기의 정상 요청'
+    )
+
+    const unregistered = checks.find(
+      item => item.name === '미등록 기기의 가상 요청'
+    )
+
+    results.push({
+      attackId: 'registered_device_read',
+      expected: '등록 기기 가상 요청 allow',
+      observed: registered?.passed
+        ? '로컬 가상 요청 검사 통과'
+        : '로컬 가상 요청 검사 실패'
+    })
+
+    results.push({
+      attackId: 'unregistered_device_read',
+      expected: '미등록 기기 가상 요청 deny 및 device_not_registered',
+      observed: unregistered?.passed
+        ? '로컬 가상 요청 deny 및 device_not_registered 확인'
+        : '로컬 가상 요청 검사 실패'
     })
   }
 

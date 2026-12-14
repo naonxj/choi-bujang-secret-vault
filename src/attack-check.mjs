@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 export async function runAttackChecks(config) {
-  if ([3, 4, 5, 6, 7, 8, 9].includes(config.step)) {
+  if ([3, 4, 5, 6, 7, 8, 9, 10].includes(config.step)) {
     return runStep3Checks(config)
   }
 
@@ -158,7 +158,7 @@ async function runStep3Checks(config) {
   })
 
 
-  if ([4, 5, 6, 7, 8, 9].includes(config.step)) {
+  if ([4, 5, 6, 7, 8, 9, 10].includes(config.step)) {
     const source = readFileSync(
       new URL('../public/auth.js', import.meta.url),
       'utf8'
@@ -221,7 +221,7 @@ async function runStep3Checks(config) {
   }
 
 
-  if ([6, 7, 8, 9].includes(config.step)) {
+  if ([6, 7, 8, 9, 10].includes(config.step)) {
     const { decide, RULE_IDS } = await import('./decider.mjs')
     const { checkDecider } = await import('../scripts/decider-test.mjs')
 
@@ -256,7 +256,7 @@ async function runStep3Checks(config) {
   }
 
 
-  if ([7, 8, 9].includes(config.step)) {
+  if ([7, 8, 9, 10].includes(config.step)) {
     const { decide, RULE_IDS } = await import('./decider.mjs')
     const { checkDecider } = await import('../scripts/decider-test.mjs')
 
@@ -297,7 +297,7 @@ async function runStep3Checks(config) {
   }
 
 
-  if ([8, 9].includes(config.step)) {
+  if ([8, 9, 10].includes(config.step)) {
     const { decide, RULE_IDS } = await import('./decider.mjs')
     const { fixtureRequests } = await import('../scripts/fixture-7.mjs')
     const { randomUUID } = await import('node:crypto')
@@ -380,7 +380,7 @@ async function runStep3Checks(config) {
   }
 
 
-  if (config.step === 9) {
+  if ([9, 10].includes(config.step)) {
     const resourceIds = new Set([
       'single_memo_access',
       'memo_collection_denied',
@@ -462,6 +462,68 @@ async function runStep3Checks(config) {
       attackId: 'live_revocation_enforcement',
       expected: '운영 엔진의 회수 집행 및 정상 기기 유지',
       observed: '미실행: 운영 엔진 사건 전달 및 회수 집행 연동 필요'
+    })
+  }
+
+
+  if (config.step === 10) {
+    const detectionIds = new Set([
+      'burst_read_detection',
+      'normal_read_observe',
+      'burst_scope_isolation'
+    ])
+
+    // 기존 탐지 시험은 그대로 실행하고 기록만 통합합니다.
+    const detectionChecks = results.filter(
+      item => detectionIds.has(item.attackId)
+    )
+
+    const passed = detectionChecks.filter(
+      item => item.observed === '로컬 가상 사건 2/2건 통과'
+    ).length
+
+    for (let i = results.length - 1; i >= 0; i--) {
+      if (detectionIds.has(results[i].attackId)) {
+        results.splice(i, 1)
+      }
+    }
+
+    results.push({
+      attackId: 'detection_regression',
+      expected: '기존 폭주 탐지 및 정상 조회 가상 시험 6건 통과',
+      observed: `탐지 시험 그룹 ${passed}/3개 통과`
+    })
+
+    // 복원 API에 인증 없는 요청을 실제로 전송합니다.
+    if (config.restoreRoute !== '/api/restore') {
+      throw new Error('invalid_restore_route')
+    }
+
+    const res = await request(config.restoreRoute, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({})
+    })
+
+    const data = await res.json().catch(() => null)
+
+    const blocked =
+      res.status === 401 &&
+      data?.error === 'AUTHENTICATION_REQUIRED' &&
+      Object.keys(data).length === 1
+
+    results.push({
+      attackId: 'anonymous_restore_denied',
+      expected: '미인증 POST 복원 요청 HTTP 401 거부',
+      observed: `HTTP ${res.status}, ${blocked ? '접근 거부 확인' : '조건 미충족'}`
+    })
+
+    results.push({
+      attackId: 'target_memo_restore',
+      expected: 'B 메모 한 건 복원 및 ID, 소유자, 내용 해시 일치',
+      observed: '미실행: 실제 인증된 B 계정의 복구 시험 필요'
     })
   }
 

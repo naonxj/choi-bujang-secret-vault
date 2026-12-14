@@ -64,7 +64,22 @@ export default async function handler(request, response) {
       )
     }
 
-    if ((request.url ?? '').includes('?')) {
+    // Vercel 동적 경로의 id 매개변수만 허용합니다.
+    const requestUrl = new URL(
+      request.url ?? '',
+      'https://internal.invalid'
+    )
+
+    const params = requestUrl.searchParams
+    const queryKeys = [...params.keys()]
+    const routeIds = params.getAll('id')
+
+    if (
+      queryKeys.some(key => key !== 'id') ||
+      routeIds.length > 1 ||
+      (routeIds.length === 1 && routeIds[0] !== id) ||
+      Object.keys(request.query ?? {}).some(key => key !== 'id')
+    ) {
       return denyAccess(
         response, 403, 'QUERY_NOT_ALLOWED', 'memo'
       )

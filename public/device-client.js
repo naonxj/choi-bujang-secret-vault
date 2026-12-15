@@ -167,7 +167,11 @@ export async function createDeviceHeaders(
   const authorization = 'Bearer ' + session.access_token
 
   const bodyHash = await sha256(
-    body == null ? '' : JSON.stringify(body)
+    method === 'GET' ||
+    method === 'DELETE' ||
+    body == null
+      ? ''
+      : JSON.stringify(body)
   )
 
   const sessionHash = await sha256(authorization)

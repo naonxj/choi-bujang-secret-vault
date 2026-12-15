@@ -88,9 +88,12 @@ export async function verifyDevice({
       'https://internal.invalid'
     ).pathname
 
-    const body = request.body == null
-      ? ''
-      : JSON.stringify(request.body)
+    const body =
+      method === 'GET' ||
+      method === 'DELETE' ||
+      request.body == null
+        ? ''
+        : JSON.stringify(request.body)
 
     const bodyHash = createHash('sha256')
       .update(body, 'utf8')

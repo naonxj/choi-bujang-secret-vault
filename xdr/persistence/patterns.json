@@ -1,0 +1,38 @@
+[
+  {
+    "name": "Unsigned Service",
+    "mitre": "T1543",
+    "conditions": [
+      "Creation or modification of an unfamiliar system service",
+      "Unsigned or untrusted service executable",
+      "Unexpected service registration or file integrity change",
+      "Additional evidence required before blocking"
+    ],
+    "evidence": "Adversaries may create or modify system services to maintain persistent execution.",
+    "reference": "https://attack.mitre.org/techniques/T1543/"
+  },
+  {
+    "name": "Unknown Scheduled Task",
+    "mitre": "T1053",
+    "conditions": [
+      "Creation or modification of an unfamiliar scheduled task",
+      "Unexpected executable or script associated with a task",
+      "Task not recognized as an approved maintenance activity",
+      "Additional evidence required before blocking"
+    ],
+    "evidence": "Scheduled tasks may be abused to execute unauthorized programs repeatedly.",
+    "reference": "https://attack.mitre.org/techniques/T1053/"
+  },
+  {
+    "name": "Startup Folder Modification",
+    "mitre": "T1547.001",
+    "conditions": [
+      "Unexpected file creation or modification in a startup folder",
+      "Unfamiliar executable or script configured for automatic execution",
+      "File integrity alert associated with unauthorized startup changes",
+      "Additional evidence required before blocking"
+    ],
+    "evidence": "Unauthorized startup folder changes may enable automatic execution when a user logs in.",
+    "reference": "https://attack.mitre.org/techniques/T1547/001/"
+  }
+]

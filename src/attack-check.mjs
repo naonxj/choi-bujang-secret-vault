@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 export async function runAttackChecks(config) {
-  if ([3, 4, 5, 6, 7, 8, 9, 10].includes(config.step)) {
+  if ([3, 4, 5, 6, 7, 8, 9, 10, 11].includes(config.step)) {
     return runStep3Checks(config)
   }
 
@@ -158,7 +158,7 @@ async function runStep3Checks(config) {
   })
 
 
-  if ([4, 5, 6, 7, 8, 9, 10].includes(config.step)) {
+  if ([4, 5, 6, 7, 8, 9, 10, 11].includes(config.step)) {
     const source = readFileSync(
       new URL('../public/auth.js', import.meta.url),
       'utf8'
@@ -221,7 +221,7 @@ async function runStep3Checks(config) {
   }
 
 
-  if ([6, 7, 8, 9, 10].includes(config.step)) {
+  if ([6, 7, 8, 9, 10, 11].includes(config.step)) {
     const { decide, RULE_IDS } = await import('./decider.mjs')
     const { checkDecider } = await import('../scripts/decider-test.mjs')
 
@@ -256,7 +256,7 @@ async function runStep3Checks(config) {
   }
 
 
-  if ([7, 8, 9, 10].includes(config.step)) {
+  if ([7, 8, 9, 10, 11].includes(config.step)) {
     const { decide, RULE_IDS } = await import('./decider.mjs')
     const { checkDecider } = await import('../scripts/decider-test.mjs')
 
@@ -297,7 +297,7 @@ async function runStep3Checks(config) {
   }
 
 
-  if ([8, 9, 10].includes(config.step)) {
+  if ([8, 9, 10, 11].includes(config.step)) {
     const { decide, RULE_IDS } = await import('./decider.mjs')
     const { fixtureRequests } = await import('../scripts/fixture-7.mjs')
     const { randomUUID } = await import('node:crypto')
@@ -380,7 +380,7 @@ async function runStep3Checks(config) {
   }
 
 
-  if ([9, 10].includes(config.step)) {
+  if ([9, 10, 11].includes(config.step)) {
     const resourceIds = new Set([
       'single_memo_access',
       'memo_collection_denied',
@@ -466,7 +466,7 @@ async function runStep3Checks(config) {
   }
 
 
-  if (config.step === 10) {
+  if ([10, 11].includes(config.step)) {
     const detectionIds = new Set([
       'burst_read_detection',
       'normal_read_observe',
@@ -524,6 +524,97 @@ async function runStep3Checks(config) {
       attackId: 'target_memo_restore',
       expected: 'B 메모 한 건 복원 및 ID, 소유자, 내용 해시 일치',
       observed: '미실행: 실제 인증된 B 계정의 복구 시험 필요'
+    })
+  }
+
+
+  if (config.step === 11) {
+    function mergeChecks(ids, attackId, expected) {
+      const checks = results.filter(
+        item => ids.includes(item.attackId)
+      )
+
+      if (checks.length !== ids.length) {
+        throw new Error('missing_regression_checks')
+      }
+
+      for (let i = results.length - 1; i >= 0; i--) {
+        if (ids.includes(results[i].attackId)) {
+          results.splice(i, 1)
+        }
+      }
+
+      results.push({
+        attackId,
+        expected,
+        observed: checks.map(
+          item => item.observed
+        ).join(' / ')
+      })
+    }
+
+    mergeChecks(
+      ['anonymous_notice_read', 'anonymous_instructor_read'],
+      'anonymous_resource_denied',
+      '비인증 공지 및 강사 자료 접근 거부'
+    )
+
+    mergeChecks(
+      ['registered_device_read', 'unregistered_device_read'],
+      'device_policy_regression',
+      '등록 기기 및 미등록 기기의 기존 가상 판정 유지'
+    )
+
+    const manifestResponse = await request(
+      '/manifest.webmanifest'
+    )
+
+    const manifest = await manifestResponse
+      .json()
+      .catch(() => null)
+
+    const manifestValid =
+      manifestResponse.status === 200 &&
+      manifest?.display === 'standalone' &&
+      typeof manifest?.name === 'string' &&
+      manifest.name.length > 0 &&
+      manifest.start_url === '/' &&
+      Array.isArray(manifest.icons) &&
+      manifest.icons.some(icon => icon.sizes === '192x192') &&
+      manifest.icons.some(icon => icon.sizes === '512x512')
+
+    results.push({
+      attackId: 'webapp_manifest',
+      expected: '설치형 웹앱 manifest 및 아이콘 설정 확인',
+      observed:
+        `HTTP ${manifestResponse.status}, ` +
+        (manifestValid ? '조건 충족' : '조건 미충족')
+    })
+
+    const deviceResponse = await request('/api/device', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        action: 'request'
+      })
+    })
+
+    const deviceData = await deviceResponse
+      .json()
+      .catch(() => null)
+
+    const denied =
+      deviceResponse.status === 401 &&
+      deviceData?.error === 'AUTHENTICATION_REQUIRED'
+
+    results.push({
+      attackId: 'anonymous_device_request',
+      expected: '미인증 기기 승인 요청 HTTP 401 거부',
+      observed:
+        `HTTP ${deviceResponse.status}, ` +
+        (denied ? '접근 거부 확인' : '조건 미충족')
     })
   }
 

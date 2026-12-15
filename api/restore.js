@@ -1,3 +1,4 @@
+import { verifyDevice } from '../src/device-verifier.mjs'
 import { createClient } from '@supabase/supabase-js'
 import { createLoginVerifier } from '../src/verify-login.mjs'
 import { denyAccess } from '../src/access-control.mjs'
@@ -87,6 +88,20 @@ export default async function handler(request, response) {
         detectSessionInUrl: false
       }
     })
+
+    // 11단계: 복원 요청에도 서버 기기 증명을 요구한다.
+    const device = await verifyDevice({
+      request,
+      identity,
+      supabase
+    })
+
+    if (device.registered !== true) {
+      return response.status(403).json({
+        error: device.reason
+      })
+    }
+
 
     // 지정된 ID와 인증된 소유자가 모두 일치하는 백업만 읽습니다.
     const { data: backup, error: backupError } =

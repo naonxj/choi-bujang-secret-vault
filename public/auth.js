@@ -1,3 +1,11 @@
+import {
+  clearDevice,
+  getDeviceState,
+  requestDeviceApproval,
+  refreshDeviceApproval,
+  createDeviceHeaders
+} from './device-client.js'
+
 const form = document.querySelector('#login-form')
 const message = document.querySelector('#auth-message')
 const section = document.querySelector('#memo-section')
@@ -7,25 +15,121 @@ const list = document.querySelector('#notes')
 let revision = 0
 let activeSession = null
 
+
+const devicePanel =
+  document.querySelector('#device-approval-panel')
+
+const deviceStatus =
+  document.querySelector('#device-status')
+
+const deviceMessage =
+  document.querySelector('#device-approval-message')
+
+const deviceReference =
+  document.querySelector('#device-request-reference')
+
+const deviceRequestButton =
+  document.querySelector('#device-request-button')
+
+const deviceRefreshButton =
+  document.querySelector('#device-refresh-button')
+
+let deviceBusy = false
+
+function hideProtectedData() {
+  revision++
+  section.hidden = true
+  list.replaceChildren()
+
+  document.querySelector('#memo-form')?.reset()
+  document.querySelector('#memo-message').textContent = ''
+}
+
+function updateDevicePanel() {
+  const state = getDeviceState()
+
+  devicePanel.hidden = !activeSession
+  document.querySelector('#logout').hidden = !activeSession
+
+  const labels = {
+    unregistered: '미승인',
+    pending: '승인 대기',
+    approved: '서버 승인 확인됨',
+    revoked: '승인 회수',
+    expired: '승인 만료',
+    unknown: '서버 확인 실패'
+  }
+
+  deviceStatus.textContent = activeSession
+    ? (labels[state.status] ?? '확인 필요')
+    : '서버 확인 전'
+
+  deviceStatus.dataset.state =
+    state.status === 'approved'
+      ? 'approved'
+      : ['revoked', 'expired', 'unknown'].includes(state.status)
+        ? 'denied'
+        : 'pending'
+
+  deviceReference.textContent = state.id
+    ? '승인 요청 ID: ' + state.id
+    : ''
+
+  deviceRequestButton.disabled =
+    deviceBusy || Boolean(state.id)
+
+  deviceRefreshButton.disabled =
+    deviceBusy || !state.id
+
+  const messages = {
+    unregistered: '관리자에게 기기 승인을 요청해 주세요.',
+    pending: '관리자의 승인을 기다리고 있습니다.',
+    approved: '승인 상태를 확인했습니다. 자료 요청 시 기기 서명을 검증합니다.',
+    revoked: '기기 승인이 회수되었습니다.',
+    expired: '기기 승인이 만료되었습니다.',
+    unknown: '승인 상태를 확인할 수 없습니다.'
+  }
+
+  deviceMessage.textContent =
+    messages[state.status] ?? '승인 상태 확인 필요'
+}
+
 async function render(session) {
   const current = ++revision
   activeSession = session
 
   form.hidden = Boolean(session)
-  section.hidden = !session
+  section.hidden = true
   list.replaceChildren()
   status.textContent = ''
 
-  if (!session) return
+  if (!session) {
+    clearDevice()
+    updateDevicePanel()
+    return
+  }
 
   status.textContent = '로그인 상태: ' + session.user.email
 
+  updateDevicePanel()
+
+  if (!navigator.onLine ||
+      getDeviceState().status !== 'approved') {
+    return
+  }
+
   try {
+    const headers = await createDeviceHeaders(
+      session,
+      'GET',
+      '/api/memos'
+    )
+
+    if (current !== revision) return
+
     const response = await fetch('/api/memos', {
       cache: 'no-store',
-      headers: {
-        Authorization: 'Bearer ' + session.access_token
-      }
+      headers
     })
 
     if (!response.ok) {
@@ -179,13 +283,17 @@ const memoMessage = document.querySelector('#memo-message')
 async function memoRequest(path, method, data) {
   const session = await getSession()
 
+  const headers = await createDeviceHeaders(
+    session,
+    method,
+    path,
+    data
+  )
+
   const response = await fetch(path, {
     method,
     cache: 'no-store',
-    headers: {
-      Authorization: 'Bearer ' + session.access_token,
-      'Content-Type': 'application/json'
-    },
+    headers,
     ...(data ? { body: JSON.stringify(data) } : {})
   })
 
@@ -260,5 +368,81 @@ async function deleteMemo(note) {
     memoMessage.textContent = error.message
   }
 }
+
+
+deviceRequestButton.addEventListener('click', async () => {
+  if (deviceBusy) return
+
+  deviceBusy = true
+  hideProtectedData()
+  updateDevicePanel()
+
+  try {
+    const session = await getSession()
+
+    await requestDeviceApproval(session)
+
+    if (activeSession !== session) {
+      clearDevice()
+      return
+    }
+
+    message.textContent =
+      '기기 승인 요청을 등록했습니다.'
+
+  } catch {
+    message.textContent = '기기 승인 요청 실패'
+
+  } finally {
+    deviceBusy = false
+    updateDevicePanel()
+  }
+})
+
+deviceRefreshButton.addEventListener('click', async () => {
+  if (deviceBusy) return
+
+  deviceBusy = true
+  hideProtectedData()
+  updateDevicePanel()
+
+  try {
+    const session = await getSession()
+
+    const state = await refreshDeviceApproval(session)
+
+    if (activeSession !== session) return
+
+    if (state.status === 'approved') {
+      message.textContent = ''
+      await render(session)
+    } else {
+      message.textContent =
+        '아직 승인된 기기가 아닙니다.'
+    }
+
+  } catch {
+    hideProtectedData()
+    message.textContent = '기기 승인 상태 확인 실패'
+
+  } finally {
+    deviceBusy = false
+    updateDevicePanel()
+  }
+})
+
+window.addEventListener('offline', () => {
+  hideProtectedData()
+  message.textContent =
+    '오프라인 상태에서는 보호 자료를 표시하지 않습니다.'
+})
+
+window.addEventListener('online', () => {
+  if (activeSession) {
+    hideProtectedData()
+    message.textContent =
+      '연결이 복구되었습니다. 승인 상태를 다시 확인해 주세요.'
+  }
+})
 
 void render(null)

@@ -1,3 +1,4 @@
+import { verifyDevice } from '../../src/device-verifier.mjs'
 import { identifyResource, RESOURCES } from '../../src/resources.mjs'
 import { denyAccess } from '../../src/access-control.mjs'
 
@@ -101,6 +102,19 @@ export default async function handler(request, response) {
 
     // 4단계: 검증된 사용자 ID와 메모 소유자를 비교한다.
     // 본인 소유의 메모만 조회, 수정, 삭제할 수 있다.
+
+    // 11단계: 서버에서 기기 승인 및 요청 서명을 검증한다.
+    const device = await verifyDevice({
+      request,
+      identity,
+      supabase
+    })
+
+    if (device.registered !== true) {
+      return response.status(403).json({
+        error: device.reason
+      })
+    }
 
     if (request.method === 'GET') {
       const { data, error } = await supabase

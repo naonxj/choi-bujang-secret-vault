@@ -1,3 +1,5 @@
+import { createClient } from '@supabase/supabase-js'
+import { verifyDevice } from '../src/device-verifier.mjs'
 import { createLoginVerifier } from '../src/verify-login.mjs'
 import { identifyResource, RESOURCES } from '../src/resources.mjs'
 import { denyAccess } from '../src/access-control.mjs'
@@ -69,6 +71,34 @@ export default async function handler(request, response) {
 
       return denyAccess(
         response, 403, 'NOTICE_WRITE_FORBIDDEN', 'class_notice'
+      )
+    }
+
+    const url = process.env.SUPABASE_URL
+
+    if (!url) {
+      return response.status(500).json({
+        error: 'SERVER_CONFIGURATION_ERROR'
+      })
+    }
+
+    const supabase = createClient(url, secretKey, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false
+      }
+    })
+
+    const device = await verifyDevice({
+      request,
+      identity,
+      supabase
+    })
+
+    if (device.registered !== true) {
+      return denyAccess(
+        response, 403, device.reason, 'class_notice'
       )
     }
 

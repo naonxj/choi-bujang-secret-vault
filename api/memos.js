@@ -1,3 +1,4 @@
+import { verifyDevice } from '../src/device-verifier.mjs'
 import { createClient } from '@supabase/supabase-js'
 import { createLoginVerifier } from '../src/verify-login.mjs'
 import { readFileSync } from 'node:fs'
@@ -55,6 +56,19 @@ export default async function handler(request, response) {
         detectSessionInUrl: false
       }
     })
+
+    // 11단계: 서버에서 기기 승인 및 요청 서명을 검증한다.
+    const device = await verifyDevice({
+      request,
+      identity,
+      supabase
+    })
+
+    if (device.registered !== true) {
+      return response.status(403).json({
+        error: device.reason
+      })
+    }
 
     if (request.method === 'GET') {
       const { data, error } = await supabase

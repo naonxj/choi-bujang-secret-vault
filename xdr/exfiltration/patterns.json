@@ -1,0 +1,38 @@
+[
+  {
+    "name": "Unfamiliar Destination Transfer",
+    "mitre": "T1048",
+    "conditions": [
+      "Outbound transfer to an unfamiliar destination",
+      "Unusually high transfer volume",
+      "Unexpected file transfer outside normal activity",
+      "Additional evidence required before blocking"
+    ],
+    "evidence": "Unusual outbound destinations and unusually high transfer volumes may indicate data exfiltration over alternative protocols.",
+    "reference": "https://attack.mitre.org/techniques/T1048/"
+  },
+  {
+    "name": "Off-Hours Archive Exfiltration",
+    "mitre": "T1048",
+    "conditions": [
+      "Unexpected outbound transfer outside working hours",
+      "Compressed archive or multiple files transferred",
+      "Unfamiliar destination or unusually high transfer volume",
+      "Approved backup and maintenance must not be blocked"
+    ],
+    "evidence": "Off-hours activity and compression followed by unusual outbound transfers may indicate data exfiltration.",
+    "reference": "https://attack.mitre.org/techniques/T1048/"
+  },
+  {
+    "name": "Repeated Suspicious Transfer",
+    "mitre": "T1041",
+    "conditions": [
+      "Repeated suspicious outbound transfers",
+      "Unusual destination or abnormal transfer volume",
+      "Alert evidence associated with a command and control channel",
+      "Repeated transfers alone do not prove exfiltration"
+    ],
+    "evidence": "Adversaries may transfer stolen data through an existing command and control communication channel.",
+    "reference": "https://attack.mitre.org/techniques/T1041/"
+  }
+]

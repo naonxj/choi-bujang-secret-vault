@@ -1,0 +1,40 @@
+[
+  {
+    "name": "Unauthorized Admin Group Addition",
+    "mitre": "T1078",
+    "relatedMitre": "T1098.007",
+    "conditions": [
+      "Unexpected addition of an ordinary account to a privileged group",
+      "Unauthorized administrator group membership change",
+      "Repeated privileged group changes",
+      "Additional evidence required before blocking"
+    ],
+    "evidence": "Valid account abuse and unauthorized privileged group additions may enable elevated access.",
+    "reference": "https://attack.mitre.org/techniques/T1078/",
+    "relatedReference": "https://attack.mitre.org/techniques/T1098/007/"
+  },
+  {
+    "name": "Unexpected Privileged Command",
+    "mitre": "T1068",
+    "conditions": [
+      "Unexpected execution of privileged commands",
+      "Ordinary account suddenly obtains elevated privileges",
+      "Abnormal privileged activity following a permission change",
+      "Privileged command execution alone does not prove exploitation"
+    ],
+    "evidence": "Software exploitation may allow an adversary to bypass permission restrictions and obtain elevated privileges.",
+    "reference": "https://attack.mitre.org/techniques/T1068/"
+  },
+  {
+    "name": "Off-Hours Privilege Abuse",
+    "mitre": "T1078",
+    "conditions": [
+      "Unexpected privileged activity outside normal working hours",
+      "Unusual administrator access by an ordinary account",
+      "Privileged activity combined with unexpected account changes",
+      "Approved maintenance activity must not be blocked"
+    ],
+    "evidence": "Anomalous time-based account activity may indicate misuse of valid accounts.",
+    "reference": "https://attack.mitre.org/techniques/T1078/"
+  }
+]

@@ -65,6 +65,7 @@ export default async function handler(request, response) {
     })
 
     if (device.registered !== true) {
+      console.warn('[Device verification]', device.reason)
       return response.status(403).json({
         error: device.reason
       })

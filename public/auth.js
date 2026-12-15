@@ -119,6 +119,7 @@ async function render(session) {
   }
 
   try {
+    console.info('[Device] Starting proof generation')
     const headers = await createDeviceHeaders(
       session,
       'GET',
@@ -127,6 +128,7 @@ async function render(session) {
 
     if (current !== revision) return
 
+    console.info('[Device] Proof generated; requesting memos')
     const response = await fetch('/api/memos', {
       cache: 'no-store',
       headers
@@ -140,6 +142,7 @@ async function render(session) {
     const notes = Array.isArray(data) ? data : data.notes
 
     if (current !== revision) return
+    if (!navigator.onLine) return
 
     list.replaceChildren(...notes.map(note => {
       const item = document.createElement('li')
@@ -165,8 +168,15 @@ async function render(session) {
         item.append(title, body, actions)
       return item
     }))
-  } catch {
+
+    section.hidden = false
+
+  } catch (error) {
+    section.hidden = true
+    list.replaceChildren()
+
     if (current === revision) {
+      console.error('[Device] Memo load failed:', error.name)
       message.textContent = '자료 조회 실패'
     }
   }

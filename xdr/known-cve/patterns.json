@@ -1,0 +1,39 @@
+[
+  {
+    "name": "Log4Shell Header Lookup",
+    "cve": "CVE-2021-44228",
+    "mitre": "T1190",
+    "conditions": [
+      "Suspicious JNDI remote lookup syntax in HTTP User-Agent",
+      "Corroborating evidence of a known vulnerability exploitation attempt"
+    ],
+    "evidence": "Untrusted JNDI lookup expressions in logged request headers may indicate Log4Shell exploitation attempts.",
+    "reference": "https://nvd.nist.gov/vuln/detail/CVE-2021-44228",
+    "additionalReference": "https://attack.mitre.org/techniques/T1190/"
+  },
+  {
+    "name": "Log4Shell Parameter Lookup",
+    "cve": "CVE-2021-44228",
+    "mitre": "T1190",
+    "conditions": [
+      "Suspicious JNDI remote lookup syntax in request URL or parameters",
+      "Corroborating evidence of a known vulnerability exploitation attempt"
+    ],
+    "evidence": "Attacker-controlled lookup expressions in logged application input may indicate exploitation of vulnerable Log4j versions.",
+    "reference": "https://nvd.nist.gov/vuln/detail/CVE-2021-44228",
+    "additionalReference": "https://attack.mitre.org/techniques/T1190/"
+  },
+  {
+    "name": "Known CVE Scanner",
+    "cve": "CVE-2021-44228",
+    "mitre": "T1190",
+    "conditions": [
+      "Recognizable vulnerability scanner or probing indicators",
+      "Known CVE references in security alert descriptions",
+      "Additional exploitation evidence required before blocking"
+    ],
+    "evidence": "Vulnerability probing can precede exploitation but scanner indicators alone do not establish malicious intent.",
+    "reference": "https://attack.mitre.org/techniques/T1190/",
+    "additionalReference": "https://nvd.nist.gov/vuln/detail/CVE-2021-44228"
+  }
+]

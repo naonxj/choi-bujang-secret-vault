@@ -94,11 +94,15 @@ async function runStep3Checks(config) {
     throw new Error('실제 배포 주소를 확인해 주세요.')
   }
 
-  const request = (path, options = {}) =>
+  const request = (path, attackId, options = {}) =>
     fetch(new URL(path, app), {
       redirect: 'error',
       signal: AbortSignal.timeout(10000),
-      ...options
+      ...options,
+      alephEvidence: {
+        caseId: attackId,
+        requestKey: 'probe'
+      }
     })
 
   const results = []
@@ -109,7 +113,7 @@ async function runStep3Checks(config) {
       Authorization: 'Bearer invalid-token'
     }]
   ]) {
-    const res = await request('/api/memos', { headers })
+    const res = await request('/api/memos', attackId, { headers })
     const data = await res.json().catch(() => null)
 
     const blocked = [401, 403].includes(res.status) &&
@@ -123,7 +127,7 @@ async function runStep3Checks(config) {
     })
   }
 
-  const staticRes = await request('/data.json')
+  const staticRes = await request('/data.json', 'static_note_read')
   const staticData = await staticRes.json().catch(() => null)
 
   const staticBlocked = staticRes.status === 404 ||
@@ -137,7 +141,7 @@ async function runStep3Checks(config) {
     observed: `HTTP ${staticRes.status}, ${staticBlocked ? '조건 충족' : '조건 미충족'}`
   })
 
-  const identityRes = await request('/aleph.json')
+  const identityRes = await request('/aleph.json', 'deployment_identity')
   const identity = await identityRes.json().catch(() => null)
 
   results.push({
@@ -146,15 +150,15 @@ async function runStep3Checks(config) {
     observed: `HTTP ${identityRes.status}, ${identityRes.ok && identity?.step === config.step ? '조건 충족' : '조건 미충족'}`
   })
 
-  const home = await request('/')
+  const home = await request('/', 'security_header')
   const nosniff = home.headers.get('x-content-type-options')
 
   results.push({
     attackId: 'security_header',
     expected: 'nosniff 보안 헤더 확인',
-    observed: nosniff?.toLowerCase() === 'nosniff'
+    observed: 'HTTP ' + home.status + ', ' + (nosniff?.toLowerCase() === 'nosniff'
       ? 'nosniff 확인됨'
-      : 'nosniff 확인되지 않음'
+      : 'nosniff 확인되지 않음')
   })
 
 
@@ -188,6 +192,10 @@ async function runStep3Checks(config) {
         originalUrl,
         {
           headers: { apikey: key },
+          alephEvidence: {
+            caseId: 'anon_direct_data_read',
+            requestKey: 'probe'
+          },
           redirect: 'error',
           signal: AbortSignal.timeout(10000)
         }
@@ -357,7 +365,12 @@ async function runStep3Checks(config) {
     ]
 
     for (const [attackId, path] of endpoints) {
-      const res = await request(path)
+      const res = await request(
+        path,
+        config.step === 11
+          ? 'anonymous_resource_denied'
+          : attackId
+      )
       const data = await res.json().catch(() => null)
 
       const blocked =
@@ -539,11 +552,13 @@ async function runStep3Checks(config) {
       })
     }
 
-    mergeChecks(
-      ['anonymous_notice_read', 'anonymous_instructor_read'],
-      'anonymous_resource_denied',
-      '비인증 공지 및 강사 자료 접근 거부'
-    )
+    if (config.step === 11) {
+      mergeChecks(
+        ['anonymous_notice_read', 'anonymous_instructor_read'],
+        'anonymous_resource_denied',
+        '비인증 공지 및 강사 자료 접근 거부'
+      )
+    }
 
     mergeChecks(
       ['registered_device_read', 'unregistered_device_read'],
@@ -552,7 +567,8 @@ async function runStep3Checks(config) {
     )
 
     const manifestResponse = await request(
-      '/manifest.webmanifest'
+      '/manifest.webmanifest',
+      'webapp_manifest'
     )
 
     const manifest = await manifestResponse
@@ -583,6 +599,17 @@ async function runStep3Checks(config) {
       expected: '미인증 기기 승인 요청 HTTP 401 거부',
       observed: 'not_run'
     })
+  }
+
+  if (config.step === 12) {
+    return results
+      .filter(item => item.attackId !== 'allowed_routes_check')
+      .map(item => ({
+      ...item,
+      observed: /^HTTP [1-5][0-9]{2}/u.test(item.observed)
+        ? item.observed
+        : 'not_run'
+    }))
   }
 
   return results

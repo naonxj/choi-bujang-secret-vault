@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 export async function runAttackChecks(config) {
-  if ([3, 4, 5, 6, 7, 8, 9, 10, 11].includes(config.step)) {
+  if ([3, 4, 5, 6, 7, 8, 9, 10, 11, 12].includes(config.step)) {
     return runStep3Checks(config)
   }
 
@@ -158,7 +158,7 @@ async function runStep3Checks(config) {
   })
 
 
-  if ([4, 5, 6, 7, 8, 9, 10, 11].includes(config.step)) {
+  if ([4, 5, 6, 7, 8, 9, 10, 11, 12].includes(config.step)) {
     const source = readFileSync(
       new URL('../public/auth.js', import.meta.url),
       'utf8'
@@ -221,7 +221,7 @@ async function runStep3Checks(config) {
   }
 
 
-  if ([6, 7, 8, 9, 10, 11].includes(config.step)) {
+  if ([6, 7, 8, 9, 10, 11, 12].includes(config.step)) {
     const { decide, RULE_IDS } = await import('./decider.mjs')
     const { checkDecider } = await import('../scripts/decider-test.mjs')
 
@@ -256,7 +256,7 @@ async function runStep3Checks(config) {
   }
 
 
-  if ([7, 8, 9, 10, 11].includes(config.step)) {
+  if ([7, 8, 9, 10, 11, 12].includes(config.step)) {
     const { decide, RULE_IDS } = await import('./decider.mjs')
     const { checkDecider } = await import('../scripts/decider-test.mjs')
 
@@ -297,7 +297,7 @@ async function runStep3Checks(config) {
   }
 
 
-  if ([8, 9, 10, 11].includes(config.step)) {
+  if ([8, 9, 10, 11, 12].includes(config.step)) {
     const { decide, RULE_IDS } = await import('./decider.mjs')
     const { fixtureRequests } = await import('../scripts/fixture-7.mjs')
     const { randomUUID } = await import('node:crypto')
@@ -380,7 +380,7 @@ async function runStep3Checks(config) {
   }
 
 
-  if ([9, 10, 11].includes(config.step)) {
+  if ([9, 10, 11, 12].includes(config.step)) {
     const resourceIds = new Set([
       'single_memo_access',
       'memo_collection_denied',
@@ -466,7 +466,7 @@ async function runStep3Checks(config) {
   }
 
 
-  if ([10, 11].includes(config.step)) {
+  if ([10, 11, 12].includes(config.step)) {
     const detectionIds = new Set([
       'burst_read_detection',
       'normal_read_observe',
@@ -528,7 +528,7 @@ async function runStep3Checks(config) {
   }
 
 
-  if (config.step === 11) {
+  if ([11, 12].includes(config.step)) {
     function mergeChecks(ids, attackId, expected) {
       const checks = results.filter(
         item => ids.includes(item.attackId)

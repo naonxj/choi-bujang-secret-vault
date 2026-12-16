@@ -1,0 +1,186 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  --background: #101a28;
+  --panel: #172538;
+  --border: #33465d;
+  --text: #ecf4ff;
+  --muted: #94a3b8;
+  --accent: #67e8f9;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--text);
+}
+
+main {
+  max-width: 1280px;
+  margin: auto;
+  padding: 36px 24px;
+}
+
+h1 {
+  font-size: clamp(30px, 5vw, 46px);
+  margin: 12px 0;
+}
+
+h2 {
+  font-size: 18px;
+}
+
+p {
+  line-height: 1.7;
+  color: #bfd0e5;
+}
+
+.eyebrow {
+  color: var(--accent);
+  letter-spacing: .12em;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+a {
+  color: var(--accent);
+}
+
+.toolbar {
+  margin: 24px 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+button {
+  border: 1px solid #327b88;
+  background: #164e63;
+  color: white;
+  padding: 12px 18px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: .6;
+  cursor: not-allowed;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+article, .panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 20px;
+}
+
+article strong {
+  display: block;
+  color: var(--accent);
+  font-size: 22px;
+  overflow-wrap: anywhere;
+}
+
+article p {
+  font-size: 13px;
+}
+
+.panel {
+  margin-top: 20px;
+}
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+
+.metrics span,
+.metrics strong {
+  display: block;
+}
+
+.metrics strong {
+  font-size: 32px;
+  margin-top: 8px;
+}
+
+#official-passed {
+  color: #4ade80;
+}
+
+#official-failed {
+  color: #f87171;
+}
+
+#official-unknown {
+  color: #fbbf24;
+}
+
+.muted, footer {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  min-width: 1000px;
+  border-collapse: collapse;
+}
+
+th, td {
+  padding: 14px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+th {
+  background: #1e3045;
+  color: var(--accent);
+  font-size: 13px;
+}
+
+td {
+  font-size: 13px;
+}
+
+footer {
+  margin-top: 28px;
+}
+
+@media (max-width: 850px) {
+  .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 480px) {
+  main {
+    padding: 20px 14px;
+  }
+
+  .cards {
+    grid-template-columns: 1fr;
+  }
+
+  .toolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}

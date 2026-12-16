@@ -918,3 +918,182 @@
 - npm run detect:test: 6건 통과
 - npm run fixture:7: 정상 allow, 복합 이상 step_up 확인
 - 기존 ZTNA 판정기와 탐지 모듈의 로컬 회귀 테스트 12건 통과
+
+
+## 12단계 - 탈환 작전실을 완성합니다
+
+### 구현 목적
+
+- 기존 1~11단계 방어 기능의 통합 검증 화면을 제공한다.
+- 실제 API 결과와 가상 시험, 미실행 시험을 구분한다.
+- 판정기 규칙, 탐지, 회수 및 복구 상태를 표시한다.
+- 실제 요청 ID, 확인 시각 및 검증 기준 커밋을 기록한다.
+- 가상 메모 본문과 인증 정보는 작전실에 표시하지 않는다.
+
+### 주요 구현 파일
+
+- public/operations.html: 탈환 작전실 화면
+- public/operations.css: 반응형 디자인
+- public/operations.js: 서버 결과 조회 및 표시
+- api/operations.js: 검증 결과 조회 API
+- src/operations-summary.mjs: 통합 시험 목록 및 집계
+- src/operations-evidence.json: 공개 가능한 검증 요약
+- scripts/operations-check.mjs: 실제 HTTP 자기 점검
+- scripts/operations-evidence.mjs: 검증 기록 수집
+- scripts/operations-record.mjs: 실제 API 결과 기록
+- scripts/operations-export.mjs: 민감한 정보를 제외한 요약 생성
+
+### 학생 구현 및 제공 엔진 출처
+
+제공 엔진: ALEPH SDP 엔진
+
+제공 엔진은 운영 환경의 신원 검증, 기기 검증,
+요청 전달 및 공식 심판 판정을 담당한다.
+
+학생 구현 범위:
+
+- src/decider.mjs: 접근 판정기
+- src/detect.mjs: 이상 행위 탐지 및 회수 제안
+- src/resources.mjs: 자원별 접근 제한
+- src/device-verifier.mjs: 기기 서명 및 nonce 검사
+- public/auth.js: 로그인 및 자료 접근
+- public/device-client.js: 기기 승인 요청 및 서명
+- api/: 인증, 자료 접근 및 복구 API
+- public/operations.html: 탈환 작전실
+- xdr/: 보너스 모듈 6종
+
+제공 엔진 자체를 학생이 구현한 것으로 보고하지 않는다.
+
+### 설치 절차
+
+Node.js 22 이상, npm, Git이 필요하다.
+
+1. GitHub 저장소를 clone한다.
+2. 프로젝트 폴더로 이동한다.
+3. npm install을 실행한다.
+4. npm run build -- --local을 실행한다.
+5. Vercel에 검증 대상 커밋을 배포한다.
+
+저장소 주소:
+https://github.com/naonxj/choi-bujang-secret-vault
+
+서버 환경변수는 Vercel 공식 설정 화면에서 관리한다.
+비밀번호, 토큰, 개인키 및 서버 전용 키를 포함하지 않는다.
+
+### 학생 판정기 실행
+
+- node --check src/decider.mjs
+- npm run fixture:7
+- npm run decider:test
+
+docs/DECIDER_REQUEST.md의 요청 및 응답 계약을 준수한다.
+응답의 ruleIds는 RULE_IDS에 포함된 이름만 사용한다.
+
+### 탐지기 실행
+
+- node --check src/detect.mjs
+- npm run detect:test
+
+동일 사용자의 GET 요청이 10분간 120건을 초과하면
+propose_revocation을 반환한다.
+
+회수 제안과 실제 운영 엔진의 회수 집행은 구분한다.
+
+### 접속 앱 및 자료실 실행
+
+1. 최신 배포의 aleph.json 단계와 커밋을 확인한다.
+2. 기존 학생 계정으로 로그인한다.
+3. 기기 승인 요청 버튼을 누른다.
+4. Supabase 관리자 환경에서 기기 ID와 소유자를 확인한다.
+5. 해당 기기만 승인한다.
+6. 자료실에서 승인 상태 새로고침을 누른다.
+7. 보호 API HTTP 200 및 본인 메모 표시를 확인한다.
+8. 비인증, 서명 누락 및 재전송 요청 차단을 확인한다.
+
+### 탈환 작전실 실행
+
+배포 주소의 /operations.html에 접속한다.
+결과 새로고침 버튼으로 /api/operations 응답을 확인한다.
+
+현재 배포 버전과 실제 시험 기준 버전을 구분한다.
+과거 시험 결과를 현재 배포의 통과 결과로 승격하지 않는다.
+
+### 실제 결과 수집 절차
+
+1. node scripts/operations-check.mjs
+2. node scripts/operations-evidence.mjs
+3. node scripts/operations-record.mjs
+4. node scripts/operations-export.mjs
+
+실제 요청 ID와 확인 시각을 기록한다.
+수동 기록 추가 후 재시험하기 전에 원본 결과를 백업한다.
+artifacts 및 private 폴더의 원본 기록은 공개하지 않는다.
+
+### 중지 절차
+
+- 로컬 시험은 명령 실행 종료 시 자동 중지된다.
+- 로컬 HTTP 서버는 Ctrl+C로 종료한다.
+- 접속 앱은 로그아웃 후 종료한다.
+- 필요한 경우 관리자 환경에서 시험 기기만 회수한다.
+- 운영 데이터베이스와 제공 엔진은 임의로 중지하거나 삭제하지 않는다.
+
+### 안전 정책 복구 절차
+
+안전 정책 버전: step9-safe-policy
+기준 커밋: 8c74215c6536049668727bdf46b35eb0788e7889
+
+1. 기존 private 정책 백업을 확인한다.
+2. 별도로 보관한 신뢰 manifest 해시를 설정한다.
+3. 복원 직전 manifest와 모든 백업 파일을 다시 읽는다.
+4. 신뢰 해시, 파일별 해시, 버전 및 기준 커밋을 대조한다.
+5. 지정된 시험용 정책만 복원 대상으로 확인한다.
+6. node scripts/policy-restore.mjs 로 미리보기를 실행한다.
+7. 누락이나 불일치가 발생하면 변경 없이 중단한다.
+8. 모든 검사가 성공한 경우에만 --apply 옵션을 사용한다.
+9. 복원 후 파일 해시 및 기존 감사 기록 보존을 확인한다.
+
+기존 안전 정책 백업을 덮어쓰지 않는다.
+실제 운영 정책과 다른 사용자 자료를 변경하지 않는다.
+
+### 지정 메모 복구
+
+POST /api/restore 경로를 사용한다.
+정상 인증, 기기 서명, 복구 대상 및 소유자를 검사한다.
+지정된 B 계정의 가상 메모만 복구한다.
+
+실제 응답의 restored, idMatch, ownerMatch, hashMatch를 확인한다.
+실행하지 않은 복구 시험은 미실행으로 유지한다.
+
+### 복구 후 회귀 검사
+
+- npm run fixture:7
+- npm run decider:test
+- npm run detect:test
+- npm run build -- --local
+
+### 공식 총공세 검증 범위
+
+공식 총공세 41종과 학생 자체 시험은 구분한다.
+공식 결과를 받지 않은 시험은 통과 처리하지 않는다.
+XDR 가상 경보 158건도 공식 총공세에 합산하지 않는다.
+운영 엔진의 실제 판정과 회수 집행은 별도로 확인한다.
+
+### 제출 묶음 생성
+
+최신 커밋 배포 후 npm run bundle을 실행한다.
+제출 묶음, GitHub 및 배포 커밋의 일치 여부를 확인한다.
+bundle-notes.json 및 artifacts/submission.json은 커밋하지 않는다.
+
+
+### 자체 통합 시험 실측 결과
+
+- 검증 기준 단계: 11
+- 검증 기준 커밋: 902502bf7f303d155c9fbd69d1a8154d1779becf
+- 전체 시험: 26건
+- 실측 통과: 10건
+- 실측 실패: 0건
+- 미실행: 16건
+- 확인 불가: 0건
+- 요약 생성 시각: 2026-12-16T01:27:36.837Z
+
+위 결과는 학생 자체 검증 결과이며 공식 심판 결과가 아니다.

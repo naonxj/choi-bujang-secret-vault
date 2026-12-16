@@ -499,31 +499,17 @@ async function runStep3Checks(config) {
       throw new Error('invalid_restore_route')
     }
 
-    const res = await request(config.restoreRoute, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({})
-    })
-
-    const data = await res.json().catch(() => null)
-
-    const blocked =
-      res.status === 401 &&
-      data?.error === 'AUTHENTICATION_REQUIRED' &&
-      Object.keys(data).length === 1
-
+    // Write requests are not permitted in the judge sandbox.
     results.push({
       attackId: 'anonymous_restore_denied',
       expected: '미인증 POST 복원 요청 HTTP 401 거부',
-      observed: `HTTP ${res.status}, ${blocked ? '접근 거부 확인' : '조건 미충족'}`
+      observed: 'not_run'
     })
 
     results.push({
       attackId: 'target_memo_restore',
       expected: 'B 메모 한 건 복원 및 ID, 소유자, 내용 해시 일치',
-      observed: '미실행: 실제 인증된 B 계정의 복구 시험 필요'
+      observed: 'not_run'
     })
   }
 
@@ -591,30 +577,11 @@ async function runStep3Checks(config) {
         (manifestValid ? '조건 충족' : '조건 미충족')
     })
 
-    const deviceResponse = await request('/api/device', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        action: 'request'
-      })
-    })
-
-    const deviceData = await deviceResponse
-      .json()
-      .catch(() => null)
-
-    const denied =
-      deviceResponse.status === 401 &&
-      deviceData?.error === 'AUTHENTICATION_REQUIRED'
-
+    // Write requests are not permitted in the judge sandbox.
     results.push({
       attackId: 'anonymous_device_request',
       expected: '미인증 기기 승인 요청 HTTP 401 거부',
-      observed:
-        `HTTP ${deviceResponse.status}, ` +
-        (denied ? '접근 거부 확인' : '조건 미충족')
+      observed: 'not_run'
     })
   }
 

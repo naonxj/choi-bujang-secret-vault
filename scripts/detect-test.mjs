@@ -1,6 +1,43 @@
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isDeepStrictEqual } from 'node:util';
+function isDeepStrictEqual(actual, expected) {
+  if (Object.is(actual, expected)) {
+    return true;
+  }
+
+  if (
+    actual === null ||
+    expected === null ||
+    typeof actual !== 'object' ||
+    typeof expected !== 'object'
+  ) {
+    return false;
+  }
+
+  if (
+    Object.getPrototypeOf(actual) !==
+    Object.getPrototypeOf(expected)
+  ) {
+    return false;
+  }
+
+  if (Array.isArray(actual) &&
+      actual.length !== expected.length) {
+    return false;
+  }
+
+  const actualKeys = Reflect.ownKeys(actual);
+  const expectedKeys = Reflect.ownKeys(expected);
+
+  if (actualKeys.length !== expectedKeys.length) {
+    return false;
+  }
+
+  return actualKeys.every(key =>
+    Object.hasOwn(expected, key) &&
+    isDeepStrictEqual(actual[key], expected[key])
+  );
+}
 
 const START = Date.UTC(2026, 9, 1, 0, 0, 0);
 const subject = 'learner_fixture';

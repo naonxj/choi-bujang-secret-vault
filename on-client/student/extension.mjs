@@ -194,7 +194,86 @@ export function createStudentView() {
 
   return root;
 },
-    renderDecision() { return '학생 구현 대기: 서버의 판정과 이유를 연결하세요.'; },
+    renderDecision({ status, mode, data, error, appId }) {
+      const root = document.createElement('div');
+
+      function addText(tag, value) {
+        const element = document.createElement(tag);
+        element.textContent = value;
+        root.appendChild(element);
+      }
+
+      function displayValue(value) {
+        return typeof value === 'string' && value.trim() !== ''
+          ? value
+          : '확인 불가';
+      }
+
+      addText('h3', '업무 앱 접근 판정');
+
+      switch (mode) {
+        case 'demo':
+          addText('p', '예제 자료 — 실제 연결 아님');
+          break;
+        case 'disconnected':
+          addText('p', '연결 없음');
+          break;
+        case 'unknown':
+          addText('p', '연결 상태 확인 불가');
+          break;
+      }
+
+      if (status === 'idle') {
+        addText('p', '앱을 골라 접속을 요청하세요.');
+        return root;
+      }
+
+      if (status === 'loading') {
+        addText('p', `업무 앱 ID: ${displayValue(appId)}`);
+        addText('p', '판정 확인 중');
+        return root;
+      }
+
+      if (status === 'error') {
+        addText('p', `업무 앱 ID: ${displayValue(appId)}`);
+        addText('p', `요청 실패: ${displayValue(error?.message)}`);
+        addText('p', '요청 실패는 접근 거부 판정이 아닙니다.');
+        return root;
+      }
+
+      if (status !== 'ok') {
+        addText('p', '판정 확인 불가(unknown)');
+        return root;
+      }
+
+      addText('p', `업무 앱 ID: ${displayValue(data?.appId ?? appId)}`);
+      const decision = data?.decision;
+
+      switch (decision) {
+        case 'allow':
+          addText('p', '접근 허용(allow)');
+          addText('p', '정책상 접근 허용이며 실제 앱 접속 성공을 보장하지 않습니다.');
+          break;
+        case 'deny':
+          addText('p', '접근 거부(deny)');
+          break;
+        case 'challenge':
+          addText('p', '추가 확인 필요(challenge)');
+          addText('p', '추가 인증 또는 확인이 필요하며 이 앱이 확인 절차를 대신하지 않습니다.');
+          break;
+        case 'unknown':
+          addText('p', '판정 확인 불가(unknown)');
+          break;
+        default:
+          addText('p', '판정 확인 불가(unknown)');
+          addText('p', `원래 판정 코드: ${displayValue(decision)}`);
+          break;
+      }
+
+      addText('p', `판정 이유: ${displayValue(data?.reason)}`);
+      addText('p', `판정 시각: ${displayValue(data?.checkedAt)}`);
+      return root;
+    },
     renderEvents() { return '학생 구현 대기: 본인 접속·XDR 기록을 연결하세요.'; },
     renderStatus() { return '학생 구현 대기: 기기·세션·알림과 연결 점검 상태를 구분하세요.'; },
     renderVulnerabilities() { return '학생 구현 대기: 정확한 설치 버전·OSV 출처·조회 시각·부분 결과·조회 실패를 구분하세요.'; },

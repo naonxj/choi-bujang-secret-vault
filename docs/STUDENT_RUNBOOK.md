@@ -3,7 +3,7 @@
 - 작성 기준: 2026-12-28, 20단계 구현 커밋 `8d8123f8cfd0a7519df73c201bea6b7a665f54e4`.
 - 프로젝트: [naonxj/choi-bujang-secret-vault](https://github.com/naonxj/choi-bujang-secret-vault), `main`.
 - 이 문서는 21단계 학생 작성 문서이다. 기존 루트 README(1~12단계 자료실 실습)와 [on-client/README.md](../on-client/README.md)(제공 시작 틀)를 보존한다. 앱 코드·설정·의존성은 변경하지 않았다.
-- 이전 화면 관찰, 소스 검토, 모의 검사를 아래에서 구분한다. 이 문서의 새 PowerShell 재현 절차는 작성 시점에는 아직 실행하지 않았다.
+- 이전 화면 관찰, 소스 검토, 모의 검사와 21단계 학생 PC 재현 기록을 아래에서 구분한다. 2026-12-28 학생이 실제 PowerShell 명령 출력과 브라우저 화면을 제공하여 로컬 시작·종료·재실행을 확인했다(7장).
 
 ## 1. 목적, 기능 및 지원 환경
 
@@ -12,10 +12,10 @@
 | 항목 | 기준과 확인 범위 |
 |---|---|
 | 시작 틀 | `on-client/package.json`의 버전 **0.2.22** (원문 확인). 진단 응답의 `component: on-client`, `version: 0.1.0`은 서비스 버전이며 시작 틀 버전과 구분한다. |
-| Node.js | 수업 기준 및 package engines: **24.19.0**. 제공 실행 도구는 22~24 메이저 버전을 허용한다. 기존 학생 PC에서 수업용 Node 경로를 사용해 실행 화면을 관찰했으나 이번 단계에서 `node -v`를 다시 확인해야 한다. 별도 모의 검사 환경의 Node.js v24.24.0을 학생 PC 버전으로 보고하지 않는다. |
-| OS/셸 | Windows PC, PowerShell. 이전 Windows 브라우저에서 실행 화면을 관찰했다. 정확한 Windows 빌드, PowerShell 및 Git 버전은 이번 재현 시 확인한다. macOS/Linux 및 다른 Node 버전에서 Windows 전용 실행 도구·PC 조회·native 연결은 검증하지 않았다. |
+| Node.js | 수업 기준 및 package engines: **24.19.0**. 제공 실행 도구는 22~24 메이저 버전을 허용한다. 21단계 학생 PC에서 `node -v`로 **v24.19.0**을 확인했다. `npm -v`는 **11.17.0**이다. 별도 모의 검사 환경의 Node.js v24.24.0을 학생 PC 버전으로 보고하지 않는다. |
+| OS/셸 | Windows PC, PowerShell. 이전 Windows 브라우저에서 실행 화면을 관찰했다. PowerShell `$PSVersionTable.PSVersion` 출력은 **5.1.26100.10248**이다. Windows OS의 정확한 버전·빌드는 별도 명령으로 확인하지 않았다. macOS/Linux 및 다른 Node 버전에서 Windows 전용 실행 도구·PC 조회·native 연결은 검증하지 않았다. |
 | 브라우저 | 기존 Windows Edge 화면에서 확인. 브라우저 정확한 버전·다른 브라우저 호환성은 미확인. |
-| Git | 기존 같은 저장소의 main 커밋을 내려받아 실행한다. GitHub 열람 권한이 필요하다. |
+| Git | 학생 PC `git --version` 출력: **2.56.1.windows.1**. 기존 같은 저장소의 main 커밋을 내려받아 실행한다. GitHub 열람 권한이 필요하다. |
 | npm 의존성 | `on-client/package.json`에는 외부 npm 의존성·devDependencies가 없다. 앱 실행에 별도 npm 설치가 필요하지 않다. `on-client/package-lock.json`은 해당 기준 커밋에 없다. |
 | 상위 프로젝트 | 루트 `package.json`과 `package-lock.json`은 앞 단계 자료실 프로젝트용이다. 루트 lockfileVersion=3, 직접 의존성의 잠금 버전은 `@supabase/supabase-js 2.117.2`, `jose 6.2.12`이다(커밋 원문에서 확인; 실제 node_modules 설치 확인 아님). 케셰브만 실행할 때 루트 npm 설치·빌드·Vercel 배포를 하지 않는다. |
 
@@ -213,13 +213,28 @@ flowchart TD
 - 비공개 저장소일 경우 공개 전환을 하지 않는다. 공식 과제의 「비공개 저장소 원문 준비 방법」에서 받은 ZIP을 프로젝트 밖에 풀고, 출력 폴더도 밖에 둔다. 공식 `student-source-cli.mjs` 안내의 도구 경로·출력 경로와 `--commit` 뒤 실제 40자리 커밋을 확인해 실행한다. 이 문서는 해당 도구의 아직 확인하지 못한 인자나 로컬 경로를 추측하지 않는다. JSON을 같은 단계에서 선택하고 직접 제출한다. 원문만 실패하면 기존 접수를 유지하고 원문만 다시 보내기를 사용한다.
 - ALEPH의 원문 AI 판정은 같은 커밋의 문서·코드·실행 파일·설정·잠금 파일을 읽는 평가이며 서버가 실행하지 않는다. 원문 전달 여부, 자체 검증, 실제 PC 재현, 공식 통과를 구분한다.
 
-### 21단계 직접 재현 확인 항목(작성 시점 미실행)
+### 21단계 직접 재현 기록 (2026-12-28)
 
-- [ ] 기존 작업 보존, 새 PowerShell에서 실제 Git 최상위 및 on-client 위치 확인
-- [ ] node -v, npm -v, git --version, PowerShell 버전과 시작 틀 버전 확인
-- [ ] npm run check, 제공 런처 정상 시작 신호 및 브라우저 직접 입력 확인
-- [ ] 보호 현황과 보안 기록, 패키지 조회 전 표시 확인
-- [ ] Ctrl+C 종료와 같은 명령으로 재실행 확인
-- [ ] 문서와 실제 버튼·경로 일치 확인; 실행하지 않은 외부 연결·집행·유료 AI는 계속 미확인
+기록 출처: 학생이 제공한 PowerShell 출력 및 Windows 브라우저 화면. 별도 새 PC 설치/자동화 실행이나 ALEPH 판정 서버의 실행 검증은 아니다. 실행 대상은 기존 프로젝트이며 설명서 초안 커밋은 `2fedc3c4aa5ef3b94818c59e001ead69e62c3c25`이다. 로컬 HEAD 전문은 이 재현 화면에 포함되지 않아 제출 직전 다시 대조한다.
 
-학생이 실제 재현한 뒤에만 결과를 별도로 기록한다. 22단계 최종 인수인계에서도 미확인 항목을 완료로 바꾸지 않는다.
+| 확인 항목 | 실제 관찰 결과 |
+|---|---|
+| 작업 폴더 | PowerShell의 최초 프롬프트는 `C:\Users\Administrator\choi-bujang-secret-vault`, Get-Location은 `C:\Users\Administrator\choi-bujang-secret-vault\on-client` |
+| Node.js / npm | v24.19.0 / 11.17.0 |
+| Git / PowerShell | git version 2.56.1.windows.1 / 5.1.26100.10248 |
+| 앱 버전 | `node -p "require('./package.json').version"` → 0.2.22 |
+| 문법 검사 | `npm run check` → alekov-client-starter@0.2.22 check → `node --check student/extension.mjs`; 오류 없이 프롬프트로 복귀 |
+| 시작 | `powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\start-alekov.ps1` 실행 출력에서 계정 연결 준비, 케셰브 시작 및 127.0.0.1:5189 주소, 서버 응답과 AI 연결 별도, Ctrl+C 안내 확인 |
+| 브라우저 | 127.0.0.1:5189에서 케셰브 이름, 보호 현황·업무 앱·보안 기록 메뉴, 제공 UI와 학생 renderIdentity 표시 확인. 원천 상태는 연결 없음이며 계정·앱·기기·세션·기록 요청 실패 표시 |
+| 종료 | Ctrl+C 종료 절차 이후 같은 주소 브라우저 화면에서 `ERR_CONNECTION_REFUSED` 확인 |
+| 재실행 | 동일 실행 절차 뒤 같은 주소에서 케셰브 보호 현황이 다시 열린 화면 확인. 화면 확인 시각 2026-12-28 16:43:44(KST, 표시값). 원천은 여전히 연결 없음 |
+| 외부 시스템 | 이 재현 과정에서는 SDP 연결, AI 설명 생성, 조치 집행, 외부 OSV 실제 조회를 수행하지 않음. 개인 PC 상태 실제 조회도 이번 화면에서는 미실행 |
+
+- [x] 실제 Git 최상위 및 on-client 위치, Node/npm/Git/PowerShell/시작 틀 버전 확인
+- [x] npm run check, 제공 런처 정상 시작 신호 및 브라우저 주소 일치 확인
+- [x] 앱 이름, 보호 현황 메뉴 및 학생 영역 확인
+- [x] 종료 후 접속 거부와 재실행 후 화면 정상 표시 확인
+- [ ] 제출 직전 로컬 HEAD/작업 상태 확인 (학생의 최종 확인 예정)
+- [ ] 새 PC 설치·다른 OS/브라우저, 외부 연결 및 실제 집행은 미확인. 보안 기록과 패키지 조회 전 표시의 이전 단계 실제 화면 관찰은 5장 참조.
+
+원문에 기재한 버튼명은 제공 HTML 및 UI 코드와 대조했다. 이번 재현에서 모든 메뉴의 버튼을 다시 눌러 본 것은 아니다. 22단계 최종 인수인계에서도 미확인 항목을 완료로 바꾸지 않는다.

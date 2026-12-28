@@ -971,6 +971,132 @@ export function createStudentView() {
       addText(root, 'p', 'AI 설명·제안만으로 보안 조치가 실행되지는 않습니다.');
       return root;
     },
-    renderAction() { return '학생 구현 대기: 현재 사건·조치·실제 대상·사람 확인·ACK와 원천 효과·unknown을 구분하세요.'; },
+    renderAction({ status, event, actionId, target, receipt, observation, message, confirmationExpiresAt, error }) {
+      // 학생 화면은 받은 현재 스냅샷만 표시합니다. 요청·사람 확인·중복 방지·
+      // 늦은 응답 폐기는 제공 UI가 담당하며, 여기서는 실행이나 재요청을 하지 않습니다.
+      const root = document.createElement('div');
+      function line(text, tag = 'p') {
+        const node = document.createElement(tag);
+        node.textContent = text;
+        root.appendChild(node);
+      }
+      function safeText(value, max = 500) {
+        return studentAiSafeText(value, max) && !/ac-on-[A-Za-z0-9_-]{20,}/i.test(value);
+      }
+      const safeId = value => safeText(value, 160) && /^[A-Za-z0-9][A-Za-z0-9._:-]*$/.test(value);
+      const safeNumber = value => Number.isSafeInteger(value) && value > 0;
+      const eventId = safeId(event?.id) ? event.id : null;
+      const currentAction = safeId(actionId) ? actionId : null;
+      const currentReceipt = status === 'idle' ? null : receipt;
+      const receiptMatches = !currentReceipt ||
+        ((currentReceipt.eventId == null || (eventId !== null && currentReceipt.eventId === eventId))
+        && (currentReceipt.actionId == null || (currentAction !== null && currentReceipt.actionId === currentAction)));
+      const requestId = receiptMatches && safeId(currentReceipt?.requestId) ? currentReceipt.requestId : null;
+      const receiptId = receiptMatches && safeId(currentReceipt?.receiptId) ? currentReceipt.receiptId : null;
+      const observed = status === 'succeeded' && receiptMatches && eventId !== null
+        && currentAction !== null && requestId !== null && receiptId !== null
+        && observation?.effectApplied === true && studentAiTime(observation.observedAt)
+        && (currentReceipt?.status == null || currentReceipt.status === 'succeeded')
+        && currentReceipt?.superseded !== true;
+      line('보안 조치 상태', 'h3');
+      line('AI 조치 제안은 실행이 아닙니다. 실제 대상과 확인 기한을 확인한 뒤 제공 화면에서 별도의 사람 확인이 필요합니다.');
+      if (eventId) {
+        root.setAttribute('data-student-action-event', eventId);
+        line('사건 ID: ' + eventId);
+        const ids = Array.isArray(event.evidence) ? event.evidence.map(row => row?.id).filter(safeId) : [];
+        line('근거 ID: ' + (ids.length ? ids.join(', ') : '확인 불가'));
+      }
+      if (currentAction && status !== 'idle') line('조치 ID(actionId): ' + currentAction);
+      if (status !== 'idle' && receiptMatches) {
+        if (safeId(target?.id)) line('실제 대상 ID(target.id): ' + target.id);
+        if (safeNumber(target?.generation)) line('대상 세대(generation): ' + target.generation);
+        if (requestId) {
+          root.setAttribute('data-student-action-request', requestId);
+          line('요청 ID(requestId): ' + requestId);
+        }
+        if (receiptId) line('접수 ID(receiptId): ' + receiptId);
+        if (safeNumber(currentReceipt?.version)) line('결과 버전(version): ' + currentReceipt.version);
+        if (currentReceipt?.replayed === true) line('기존 접수 응답 재사용(replayed: true) — 새 조치가 실행됐다는 뜻이 아닙니다.');
+      }
+      function unknown(reason) {
+        line('결과 불명(unknown)');
+        if (reason) line(reason);
+        line('성공이나 효과 없음으로 판단하지 마세요. 제공 화면에서 연동 시스템 결과만 재조회하세요. 조치를 자동으로 다시 요청하지 않습니다.');
+      }
+      function showError() {
+        // 제공 UI의 공개용 오류 코드·메시지만 표시하고 확인 티켓은 읽지 않습니다.
+        if (safeId(error?.code)) line('오류 코드: ' + error.code);
+        if (safeText(error?.message)) line('오류 안내: ' + error.message);
+        else if (safeText(message)) line('안내: ' + message);
+        else line('현재 요청의 오류 원인을 확인할 수 없습니다.');
+      }
+      if (!receiptMatches) {
+        unknown('접수 정보가 현재 사건 또는 조치와 일치하지 않아 결과를 사용할 수 없습니다.');
+        return root;
+      }
+
+      switch (status) {
+        case 'idle':
+          line('아직 미실행(idle)');
+          if (!eventId || (Array.isArray(event?.supportedActions) && event.supportedActions.length === 0)) {
+            line('현재 연동 시스템이 지원하는 조치가 없어 조치 준비 버튼이 표시되지 않는 것이 정상입니다.');
+          }
+          if (message === '조치 화면을 취소했습니다. 이미 전달된 효과는 별도로 확인해야 합니다.') {
+            line(message);
+          }
+          break;
+        case 'loading':
+          line('조치 준비 또는 원천 결과 조회 중(loading) — 결과는 아직 확인되지 않았습니다.');
+          break;
+        case 'prepared':
+          line('준비됨·미실행(prepared)');
+          line('사람 확인 기한(confirmationExpiresAt): ' + (studentAiTime(confirmationExpiresAt) ? confirmationExpiresAt : '확인 불가'));
+          line('제공 화면에서 실제 대상과 조치를 확인하세요. 준비만으로 서버에 집행을 요청한 것은 아닙니다.');
+          break;
+        case 'executing':
+          line('서버에 전달 중(executing) — 효과 확인 결과는 아직 없습니다.');
+          line('사람 확인 후 전달 중이며 처리가 끝났다는 의미가 아닙니다.');
+          break;
+        case 'pending':
+          line('서버 접수·처리 중(pending)');
+          line('접수 응답(ACK)은 서버가 요청을 받았다는 뜻이며 실제 효과 확인은 아닙니다. 결과는 아직 확인되지 않았습니다.');
+          break;
+        case 'succeeded':
+          if (observed) {
+            line('효과 확인(succeeded)');
+            line('원천 관측 시각(observedAt): ' + observation.observedAt);
+            line('effectApplied: true');
+          } else {
+            unknown('succeeded 응답의 현재 사건·접수 정보 또는 실제 효과 관측을 확인할 수 없습니다.');
+          }
+          break;
+        case 'denied':
+          line('거절(denied) — 연동 시스템이 조치를 허용하지 않았습니다.');
+          showError();
+          break;
+        case 'failed':
+          line('실패(failed) — 연동 시스템이 처리 실패를 반환했습니다.');
+          showError();
+          break;
+        case 'unknown':
+          unknown(currentReceipt?.superseded === true ? '이전 조회는 최신 결과를 대신하지 않습니다(superseded).' : '');
+          if (error || message) showError();
+          break;
+        case 'expired':
+          line('확인 기한 지남(expired) — 이번 준비로는 집행할 수 없습니다.');
+          if (studentAiTime(confirmationExpiresAt)) line('사람 확인 기한: ' + confirmationExpiresAt);
+          line('제공 화면에서 조치를 다시 준비하고 현재 대상을 확인하세요.');
+          if (error || message) showError();
+          break;
+        case 'error':
+          line('요청 처리 안 됨(error)');
+          showError();
+          break;
+        default:
+          unknown('현재 조치 상태를 확인할 수 없습니다.');
+      }
+      line('조치 화면 취소는 이미 서버에 전달된 효과를 되돌리는 기능이 아닙니다.');
+      return root;
+    },
   };
 }

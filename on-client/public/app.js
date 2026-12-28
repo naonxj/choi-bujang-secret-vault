@@ -162,7 +162,12 @@ function validAiCheck(data, meta) {
 }
 
 const AI_MESSAGES = Object.freeze({
-  ON_AI_PROVISIONING_PENDING: '학생 앱 이용 권한의 발급·연결을 준비 중입니다. 담당자에게 확인하세요.',
+  ON_AI_LOGIN_REQUIRED: '학생 앱에서 먼저 포털 계정을 연결하세요.',
+  ON_AI_LOGIN_EXPIRED: '로그인 기한이 지났습니다. 포털에 다시 로그인한 뒤 계정을 연결하세요.',
+  ON_AI_LOGIN_REJECTED: '현재 로그인과 프로젝트를 확인할 수 없습니다. 로그인한 계정과 프로젝트를 확인하세요.',
+  ON_AI_LOGIN_TIMEOUT: '로그인 확인이 늦어 점검을 마치지 못했습니다. 잠시 후 「AI 연결 점검」을 다시 누르세요.',
+  ON_AI_LOGIN_UNAVAILABLE: '지금은 포털에 연결할 수 없습니다. 잠시 후 「AI 연결 점검」을 다시 누르세요.',
+  ON_AI_PROVISIONING_PENDING: '이 PC에서 앱 전용 열쇠를 확인하지 못했습니다. 연결 상태와 이용 권한을 확인하세요.',
   WB_CLCO_AUTH_REQUIRED: '앱 전용 열쇠의 인증을 확인하세요. Workbench 열쇠를 복사하지 마세요.',
   WB_CLCO_ACCESS_BLOCKED: '학생 앱 AI 이용이 제한됐습니다. 운영 중지 상태와 이용 권한을 담당자에게 확인하세요.',
   WB_CLCO_COHORT_BUDGET_EXHAUSTED: '반의 AI 사용량이 소진됐습니다. 담당자에게 확인하세요.',
@@ -566,6 +571,10 @@ async function checkAiConnection() {
     const result = await aiRequest('/api/ai/check', { body: {}, signal: controller.signal });
     if (gen !== generation || requestGen !== aiConnectionGeneration) return;
     const data = result.ok ? validAiCheck(result.data, result.meta) : null;
+    if (!result.ok && aiConnect) {
+      if (['ON_AI_LOGIN_TIMEOUT', 'ON_AI_LOGIN_UNAVAILABLE'].includes(result.error?.code)) aiConnect.deferStatus();
+      if (['ON_AI_LOGIN_REQUIRED', 'ON_AI_LOGIN_EXPIRED', 'ON_AI_LOGIN_REJECTED', 'WB_CLCO_AUTH_REQUIRED', 'WB_CLCO_ACCESS_BLOCKED'].includes(result.error?.code)) aiConnect.reset();
+    }
     state.aiConnection = data ? { status: 'ok', data, meta: result.meta } : safeAiFailure(result.ok ? null : result);
     renderAiConnection();
   } finally { controller.abort(); if (aiConnectionController === controller) aiConnectionController = null; }
@@ -649,7 +658,12 @@ let appConnectInvalidated = false;
 
 // 사용자가 새 계정 연결·취소를 시작했거나 확인 결과 연결이 사라지면, 기존 앱 승인 표시와 AI 점검의 낡은 성공을 화면에서만 지운다.
 // 서버의 앱 권한 취소나 로그인 성공으로 해석하지 않으며, 앱 승인을 자동으로 다시 시작하지 않는다.
-function invalidateAppConnectView() {
+function invalidateAppConnectView(reason) {
+  if (reason === 'delayed') {
+    aiConnect?.deferStatus();
+    cancelAiCheck({ reset: true });
+    return;
+  }
   if ((aiConnect && aiConnect.state.phase !== 'idle') || state.aiConnection.status !== 'idle') appConnectInvalidated = true;
   if (aiConnect) aiConnect.reset();
   cancelAiCheck({ reset: true });
@@ -696,7 +710,7 @@ async function loadConnectModule() {
     aiConnectModule = await import('/ai-connect.mjs');
     aiConnect = aiConnectModule.createAiConnectController({ onChange: () => renderAiConnect() });
     // 만들기만 한다. 첫 화면에서 native 요청은 보내지 않는다.
-    nativeLogin = aiConnectModule.createNativeLoginController({ onChange: () => renderNativeLogin(), onInvalidate: () => invalidateAppConnectView() });
+    nativeLogin = aiConnectModule.createNativeLoginController({ onChange: () => renderNativeLogin(), onInvalidate: invalidateAppConnectView });
   } catch {
     aiConnectLoadFailed = true;
   }

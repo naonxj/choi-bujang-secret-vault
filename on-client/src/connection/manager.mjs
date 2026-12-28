@@ -18,7 +18,8 @@ export const MESSAGES=Object.freeze({
   ALEKOV_CONNECT_UNAVAILABLE:'AI 연결 기능이 아직 준비되지 않았습니다. 기존 설명·판정·기록은 그대로 쓸 수 있습니다.',
   ALEKOV_CONNECT_CONTEXT_UNVERIFIED:'현재 로그인·프로젝트를 확인할 수 없습니다. 「상태 다시 확인」으로 결과를 확인한 뒤, 문의용 확인정보를 담당자에게 전달하세요.',
   ALEKOV_CONNECT_CONTEXT_CHANGED:'현재 로그인·프로젝트 확인을 계속할 수 없어 연결을 멈췄습니다. 확인 유효시간이 지났을 수도 있습니다. 「상태 다시 확인」으로 결과를 확인한 뒤, 문의용 확인정보를 담당자에게 전달하세요.',
-  ALEKOV_CONNECT_NOT_FOUND:'연결 요청을 찾을 수 없습니다. 연결을 새로 시작하세요.',
+  ALEKOV_CONNECT_NOT_FOUND:'앱에서 연결 기록을 찾지 못했습니다. 완료한 기록은 10분 동안만 남습니다. 이미 승인했다면 먼저 「AI 연결 점검」을 누르세요.',
+  ALEKOV_CONNECT_RECHECK:'로그인 확인이 늦어지고 있습니다. 다시 발급받을 필요는 없습니다. 잠시 후 「상태 다시 확인」을 누르세요.',
   ALEKOV_CONNECT_BUSY:'진행 중인 연결 요청이 너무 많습니다. 기존 요청을 취소하거나 끝낸 뒤 다시 시작하세요.',
   ALEKOV_CONNECT_EXPIRED:'승인 기한이 지났습니다. 연결을 새로 시작하세요.',
   ALEKOV_CONNECT_REJECTED:'연결 요청이 거절됐습니다. 승인한 계정이 현재 로그인과 같은지 확인한 뒤 새로 시작하세요.',
@@ -254,11 +255,17 @@ export function nativeStartPublicData(flow,connection){
 }
 
 function createNativeManager(raw,host){
-  const config=nativeOwn(raw,['nativeHost'],['enabled','fetchImpl','clock','startTimeoutMs','finishTimeoutMs','pollIntervalMs','maxFlows','retainMs']);
+  const config=nativeOwn(raw,['nativeHost'],['enabled','fetchImpl','clock','startTimeoutMs','finishTimeoutMs','pollIntervalMs','maxFlows','retainMs','locateTimeoutMs']);
+  // A status check can include two serialized login proofs and registry selection.
+  // Bound the whole lookup below the server request deadline, including queue time.
+  const locateTimeoutMs=config.locateTimeoutMs??12000;
+  if(!bounded(locateTimeoutMs,1,12000))throw Error('INVALID_SERVER_CONNECTION_CONFIGURATION');
+  const temporary=code=>code==='NATIVE_HOST_UNAVAILABLE'||code==='NATIVE_HOST_TIMEOUT';
+  const recheck=()=>({reply:failure(503,'ALEKOV_CONNECT_RECHECK')});
   const fetchImpl=config.fetchImpl??globalThis.fetch,clock=config.clock??Date.now,startTimeoutMs=config.startTimeoutMs??15000,finishTimeoutMs=config.finishTimeoutMs??420000,pollIntervalMs=config.pollIntervalMs??2000,maxFlows=config.maxFlows??8,retainMs=config.retainMs??600000;
   if(config.enabled!==true||typeof fetchImpl!=='function'||types.isProxy(fetchImpl)||typeof clock!=='function'||types.isProxy(clock)||!bounded(startTimeoutMs,1,60000)||!bounded(finishTimeoutMs,1,420000)||!bounded(pollIntervalMs,1,10000)||!bounded(maxFlows,1,32)||!bounded(retainMs,1,3600000))throw Error('INVALID_SERVER_CONNECTION_CONFIGURATION');
   const flows=new Map();let closed=false,starting=0;
-  const nativeCodes=['INPUT_INVALID','DISABLED','CANCELLED','EXPIRED','TIMEOUT','RESPONSE_INVALID','CONTEXT_CHANGED','UNVERIFIED','OUTCOME_UNKNOWN','BUSY'].map(v=>'NATIVE_HOST_'+v);
+  const nativeCodes=['INPUT_INVALID','DISABLED','CANCELLED','EXPIRED','TIMEOUT','RESPONSE_INVALID','CONTEXT_CHANGED','UNVERIFIED','OUTCOME_UNKNOWN','BUSY','UNAVAILABLE','SESSION_REJECTED'].map(v=>'NATIVE_HOST_'+v);
   const phases=['locateTimeout','locateCancelled','locateCurrent','locateAssert','connectedCurrent','complete','completeCurrent','startOpen','startCurrent','startBegin'];
   function diagnostic(phase,code,started,detailCode=code,failedStage){if(!phases.includes(phase)||!nativeCodes.includes(code)&&!REASONS.has(code))return;diagnosticLine('alekov_native_connect_diagnostic','nativeConnect.'+phase,detailCode,started,code,failedStage);}
   const currentReason=code=>code==='NATIVE_HOST_CONTEXT_CHANGED'?'ALEKOV_CONNECT_CONTEXT_CHANGED':'ALEKOV_CONNECT_CONTEXT_UNVERIFIED';
@@ -267,24 +274,40 @@ function createNativeManager(raw,host){
   function settle(f,status,reason=null,detail,logged=false,at){if(TERMINAL.has(f.state))return;if(reason){recordFailure(f,reason,detail,at);if(!logged)diagnostic('complete',reason,f.startedAt??now(),f.detailCode,f.failedStage);}f.state=status;f.reason=reason;f.settledAt=clock();clearTimeout(f.timer);f.controller.abort();closeNativeHostOperation(f.cap);f.connector=null;f.handle=null;}
   function prune(){for(const [key,f] of flows){if(f.state==='awaiting_approval'&&clock()>=Date.parse(f.expiresAt))settle(f,'error','ALEKOV_CONNECT_EXPIRED');if(TERMINAL.has(f.state)&&clock()-f.settledAt>=retainMs)flows.delete(key);}}
   async function connectedCurrent(f,signal,started){
-    const remaining=Math.floor(5000-(now()-started));
+    const remaining=Math.floor(locateTimeoutMs-(now()-started));
     if(remaining<=0||signal?.aborted)return {reply:failure(504,'ALEKOV_CONNECT_DEADLINE')};
-    let current;try{current=await openNativeHostOperation(host,{signal,timeoutMs:remaining});if(signal?.aborted||now()-started>=5000)return {reply:failure(504,'ALEKOV_CONNECT_DEADLINE')};assertNativeHostContinuity(host,f.cap,current);if(signal?.aborted||now()-started>=5000)return {reply:failure(504,'ALEKOV_CONNECT_DEADLINE')};}
-    catch(error){const code=nativePublicError(error);diagnostic('connectedCurrent',code,started,connectionErrorDetail(error),'requestContext');if(signal?.aborted||now()-started>=5000||code==='NATIVE_HOST_TIMEOUT'||code==='NATIVE_HOST_CANCELLED')return {reply:failure(504,'ALEKOV_CONNECT_DEADLINE')};const reason=currentReason(code);recordFailure(f,reason,error,'requestContext');f.state='unknown';f.reason=reason;f.settledAt=clock();return {reply:failure(409,reason)};}
+    let current;try{current=await openNativeHostOperation(host,{signal,timeoutMs:remaining});if(signal?.aborted||now()-started>=locateTimeoutMs)return {reply:failure(504,'ALEKOV_CONNECT_DEADLINE')};assertNativeHostContinuity(host,f.cap,current);if(signal?.aborted||now()-started>=locateTimeoutMs)return {reply:failure(504,'ALEKOV_CONNECT_DEADLINE')};}
+    catch(error){
+      const code=nativePublicError(error);
+      diagnostic('connectedCurrent',code,started,connectionErrorDetail(error),'requestContext');
+      if(signal?.aborted||now()-started>=locateTimeoutMs||code==='NATIVE_HOST_CANCELLED')return {reply:failure(504,'ALEKOV_CONNECT_DEADLINE')};
+      if(temporary(code))return recheck();
+      const reason=currentReason(code);
+      recordFailure(f,reason,error,'requestContext');f.state='unknown';f.reason=reason;f.settledAt=clock();
+      return {reply:failure(409,reason)};
+    }
     finally{closeNativeHostOperation(current);}
+    // A concurrent rejection, shutdown or retention expiry supersedes late success.
+    if(closed||flows.get(f.id)!==f||f.state!=='connected')return {reply:failure(409,'ALEKOV_CONNECT_CONTEXT_UNVERIFIED')};
     return {flow:f};
   }
-  async function locate(input,signal){if(!exact(input,['connectionId'])||!uuid(input.connectionId))return {reply:failure(400,'ALEKOV_CONNECT_INPUT_INVALID')};if(closed)return {reply:failure(503,'ALEKOV_CONNECT_UNAVAILABLE')};prune();const f=flows.get(input.connectionId);if(!f)return {reply:failure(404,'ALEKOV_CONNECT_NOT_FOUND')};
+  async function locate(input,signal,observe=false){if(!exact(input,['connectionId'])||!uuid(input.connectionId))return {reply:failure(400,'ALEKOV_CONNECT_INPUT_INVALID')};if(closed)return {reply:failure(503,'ALEKOV_CONNECT_UNAVAILABLE')};prune();const f=flows.get(input.connectionId);if(!f)return {reply:failure(404,'ALEKOV_CONNECT_NOT_FOUND')};
     const started=now();
+    // Status polling while complete owns the capability is progress only. It cannot
+    // dispatch work or publish connected, and must not queue another login proof.
+    if(observe&&f.state==='checking'){
+      if(signal?.aborted)return {reply:failure(504,'ALEKOV_CONNECT_DEADLINE')};
+      return {reply:reply(202,flowBody(f))};
+    }
     if(f.state==='connected')return connectedCurrent(f,signal,started);
     else if(!TERMINAL.has(f.state)){
-      const observed=await within(async()=>{try{return {current:await readNativeHostOperation(host,f.cap)};}catch(error){return {code:nativePublicError(error),detailCode:connectionErrorDetail(error)};}},5000,signal);
+      const observed=await within(async()=>{try{return {current:await readNativeHostOperation(host,f.cap)};}catch(error){return {code:nativePublicError(error),detailCode:connectionErrorDetail(error)};}},locateTimeoutMs,signal);
       // 대기 중 complete·취소·만료가 확정됐다면, 그때 닫힌 cap의 후행 오류로 원래 결과를 가리지 않는다.
       // connected는 이 지름길에 포함하지 않는다. 현재 로그인 검사는 그대로 필요하다.
       if(TERMINAL.has(f.state)&&f.state!=='connected')return {flow:f};
       if(f.state==='connected')return connectedCurrent(f,signal,started);
       if(late(observed)||signal?.aborted){diagnostic(observed===TIMEOUT?'locateTimeout':'locateCancelled',observed===TIMEOUT?'ALEKOV_CONNECT_TIMEOUT':'ALEKOV_CONNECT_CANCELLED',started);return {reply:failure(504,'ALEKOV_CONNECT_DEADLINE')};}
-      if(!observed?.current){const code=observed?.code??'NATIVE_HOST_UNVERIFIED',reason=currentReason(code);diagnostic('locateCurrent',code,started,observed?.detailCode,'requestContext');settle(f,'unknown',reason,{detailCode:observed?.detailCode},true,'requestContext');return {reply:failure(409,reason)};}
+      if(!observed?.current){const code=observed?.code??'NATIVE_HOST_UNVERIFIED',reason=currentReason(code);diagnostic('locateCurrent',code,started,observed?.detailCode,'requestContext');if(temporary(code))return recheck();settle(f,'unknown',reason,{detailCode:observed?.detailCode},true,'requestContext');return {reply:failure(409,reason)};}
       try{assertNativeHostOperation(host,f.cap);}catch(error){const code=nativePublicError(error),reason=currentReason(code);diagnostic('locateAssert',code,started,connectionErrorDetail(error),'requestContext');settle(f,'unknown',reason,error,true,'requestContext');return {reply:failure(409,reason)};}
     }return {flow:f};}
   async function start(input,{signal}={}){
@@ -306,5 +329,5 @@ function createNativeManager(raw,host){
   async function finish(input,{signal}={}){const located=await locate(input,signal);if(located.reply)return located.reply;const f=located.flow;if(f.state!=='awaiting_approval')return reply(200,flowBody(f));if(signal?.aborted)return failure(504,'ALEKOV_CONNECT_DEADLINE');f.state='checking';
     f.activeStage='handleValidate';f.startedAt=now();const controller=f.controller,connector=f.connector,handle=f.handle,started=f.startedAt;
     const pending=(async()=>{let phase='complete';try{const result=await connector.complete(handle,{signal:controller.signal,onStage:stage=>{if(f.state==='checking')f.activeStage=connectStage(stage);}});if(f.state!=='checking'||f.controller!==controller)return;if(result?.ok!==true||!f.vaultAck){const code=connectorReason(result);settle(f,'unknown',code,result?.error);return;}phase='completeCurrent';f.activeStage='finalContext';await readNativeHostOperation(host,f.cap);if(f.state!=='checking'||f.controller!==controller)return;assertNativeHostOperation(host,f.cap);settle(f,'connected');}catch(error){if(f.state==='checking'&&f.controller===controller){const code=nativePublicError(error);settle(f,'unknown',currentReason(code),error);}}})();pending.catch(()=>{});return reply(202,flowBody(f));}
-  return Object.freeze({available:true,start,finish,async status(input,{signal}={}){const v=await locate(input,signal);return v.reply??reply(200,flowBody(v.flow));},async cancel(input,{signal}={}){const v=await locate(input,signal);if(v.reply)return v.reply;settle(v.flow,v.flow.state==='checking'?'unknown':'cancelled','ALEKOV_CONNECT_CANCELLED');return reply(200,flowBody(v.flow));},close(){closed=true;for(const f of flows.values())settle(f,'unknown','ALEKOV_CONNECT_CANCELLED');flows.clear();}});
+  return Object.freeze({available:true,start,finish,async status(input,{signal}={}){const v=await locate(input,signal,true);return v.reply??reply(200,flowBody(v.flow));},async cancel(input,{signal}={}){const v=await locate(input,signal);if(v.reply)return v.reply;settle(v.flow,v.flow.state==='checking'?'unknown':'cancelled','ALEKOV_CONNECT_CANCELLED');return reply(200,flowBody(v.flow));},close(){closed=true;for(const f of flows.values())settle(f,'unknown','ALEKOV_CONNECT_CANCELLED');flows.clear();}});
 }

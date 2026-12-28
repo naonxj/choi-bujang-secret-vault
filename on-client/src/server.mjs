@@ -46,6 +46,11 @@ const safeErrors=Object.freeze({
   ORIGIN_REJECTED:[403,'앱 화면에서 다시 요청하세요.'],EVENT_NOT_FOUND:[404,'본인 기록에서 사건을 찾을 수 없습니다.'],
   APP_NOT_FOUND:[404,'업무 앱을 찾을 수 없습니다.'],
   REQUEST_CANCELLED:[499,'연결이 종료되어 요청을 취소했습니다.'],
+  ON_AI_LOGIN_REQUIRED:[401,'학생 앱에서 먼저 포털 계정을 연결하세요.'],
+  ON_AI_LOGIN_EXPIRED:[401,'로그인 기한이 지났습니다. 포털에 다시 로그인한 뒤 계정을 연결하세요.'],
+  ON_AI_LOGIN_REJECTED:[401,'현재 로그인과 프로젝트를 확인할 수 없습니다. 로그인한 계정과 프로젝트를 확인하세요.'],
+  ON_AI_LOGIN_TIMEOUT:[504,'로그인 확인이 늦어 점검을 마치지 못했습니다. 잠시 후 「AI 연결 점검」을 다시 누르세요.'],
+  ON_AI_LOGIN_UNAVAILABLE:[503,'지금은 포털에 연결할 수 없습니다. 잠시 후 「AI 연결 점검」을 다시 누르세요.'],
   REQUEST_TIMEOUT:[503,'요청 처리 시간이 초과됐습니다. 연결 상태를 확인한 뒤 다시 시도하세요.'],
   ON_AI_PROVISIONING_PENDING:[503,'학생 앱의 현재 계정 연결과 앱 전용 AI 이용 권한을 담당자에게 확인하세요.'],
   SERVICE_UNAVAILABLE:[503,'연결 상태를 확인할 수 없습니다. 잠시 후 다시 시도하세요.'],
@@ -69,7 +74,7 @@ const aiErrorMessages=Object.freeze({
 });
 // native /api/ai/check 응답의 retryable: 기다리거나 다시 요청하면 풀릴 수 있다고 원인이 확인된 것만 true.
 // 권한·구성·검증 불가(PENDING)·허용 밖 모델·응답 계약 위반·원인 불명은 false(자동 재시도는 어디서도 하지 않는다).
-const AI_RETRYABLE=new Set(['WB_CLCO_RATE_LIMITED','WB_CLCO_SERVER_UNAVAILABLE','WB_CLCO_TIMEOUT','WB_CLCO_NETWORK_ERROR','WB_CLCO_CANCELLED','REQUEST_TIMEOUT','REQUEST_CANCELLED']);
+const AI_RETRYABLE=new Set(['ON_AI_LOGIN_TIMEOUT','ON_AI_LOGIN_UNAVAILABLE','WB_CLCO_RATE_LIMITED','WB_CLCO_SERVER_UNAVAILABLE','WB_CLCO_TIMEOUT','WB_CLCO_NETWORK_ERROR','WB_CLCO_CANCELLED','REQUEST_TIMEOUT','REQUEST_CANCELLED']);
 const exact=(value,keys)=>record(value)&&Object.keys(value).length===keys.length&&keys.every(key=>Object.hasOwn(value,key));
 const uuid=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 const confirmation=value=>typeof value==='string'&&/^ac-on-[A-Za-z0-9_-]{43}$/.test(value);
@@ -645,26 +650,45 @@ export function createOnServer(serverOptions={}) {
         const routeLimit=Math.min(aiTimeoutMs,requestLimit);
         supportDeadline={wall:requestStartedAt.wall+routeLimit,monotonic:requestStartedAt.monotonic+routeLimit};
         const remaining=()=>{assertAlive();return Math.max(1,Math.floor(Math.min(supportDeadline.wall-Date.now(),supportDeadline.monotonic-performance.now())));};
-        let nativeOperation=null;
+        let nativeOperation=null,checkFailure=null;
+        // The vault and the AI service deliberately collapse unknown errors. Keep
+        // only the first allowlisted login fault, local to this check request.
+        function loginFault(error,fromVault=false){
+          const code=nativePublicError(error);
+          const reason=code==='NATIVE_HOST_TIMEOUT'?'ON_AI_LOGIN_TIMEOUT':
+            code==='NATIVE_HOST_UNAVAILABLE'?'ON_AI_LOGIN_UNAVAILABLE':
+            code==='NATIVE_HOST_EXPIRED'?'ON_AI_LOGIN_EXPIRED':
+            code==='NATIVE_HOST_SESSION_REJECTED'?'ON_AI_LOGIN_REJECTED':
+            fromVault?null:code==='NATIVE_HOST_CONTEXT_CHANGED'?'ON_AI_LOGIN_REJECTED':'ON_AI_LOGIN_REQUIRED';
+          checkFailure??=reason;
+          return engineError(checkFailure??'ON_AI_PROVISIONING_PENDING','');
+        }
         try{
           if(Number(req.headers['content-length']??0)>8192)throw engineError('REQUEST_TOO_LARGE','',413);
           await bounded(()=>jsonBody(req,[]));
           try{nativeOperation=await bounded(signal=>openNativeHostOperation(nativeHost,{signal,timeoutMs:remaining()}));}
-          catch(error){assertAlive();if(['REQUEST_TIMEOUT','REQUEST_CANCELLED'].includes(error?.code))throw error;throw engineError('ON_AI_PROVISIONING_PENDING','');}
+          catch(error){assertAlive();if(['REQUEST_TIMEOUT','REQUEST_CANCELLED'].includes(error?.code))throw error;throw loginFault(error);}
           const readHost=async(signal=lifetime.signal)=>{
             assertAlive();if(signal.aborted)throw engineError('REQUEST_CANCELLED','');
             try{const value=await bounded(()=>readNativeHostOperation(nativeHost,nativeOperation));assertAlive();if(signal.aborted)throw engineError('REQUEST_CANCELLED','');return value;}
-            catch(error){assertAlive();if(['REQUEST_TIMEOUT','REQUEST_CANCELLED'].includes(error?.code))throw error;throw engineError('ON_AI_PROVISIONING_PENDING','');}
+            catch(error){assertAlive();if(['REQUEST_TIMEOUT','REQUEST_CANCELLED'].includes(error?.code))throw error;throw loginFault(error);}
           };
           const identity=await readHost();
-          const currentHost=async({signal})=>{const current=await readHost(signal);if(Object.keys(identity).some(key=>current[key]!==identity[key]))throw engineError('ON_AI_PROVISIONING_PENDING','');};
-          const service=createVaultOnAiService({enabled:true,vault:createNativeOperationVault(nativeHost,nativeOperation),timeoutMs:remaining(),
+          const currentHost=async({signal})=>{const current=await readHost(signal);if(Object.keys(identity).some(key=>current[key]!==identity[key])){checkFailure='ON_AI_LOGIN_REJECTED';throw engineError(checkFailure,'');}};
+          const originalVault=createNativeOperationVault(nativeHost,nativeOperation);
+          const vault=Object.freeze({async load(input,call){
+            try{return await originalVault.load(input,call);}
+            catch(error){loginFault(error,true);throw error;}
+          }});
+          const service=createVaultOnAiService({enabled:true,vault,timeoutMs:remaining(),
             appAuthorization:nativeConfiguration.fetchImpl?{fetchImpl:nativeConfiguration.fetchImpl}:{}});
           const options=Object.freeze({signal:lifetime.signal,
             expectedScope:Object.freeze({subjectId:identity.subjectId,projectId:identity.projectId,appId:'aleph-on',audience:'on-client'}),
             expectedContext:Object.freeze({alephUserId:identity.alephUserId,siteId:identity.siteId,identityVersion:identity.identityVersion}),
             beforeDispatch:currentHost,beforePublish:currentHost});
           const raw=await bounded(()=>service.checkConnection(options));
+          assertAlive();
+          if(checkFailure)throw engineError(checkFailure,'');
           const capture=(value,keys)=>{
             if(value===null||typeof value!=='object'||types.isProxy(value)||Object.getPrototypeOf(value)!==Object.prototype)throw engineError('SERVICE_UNAVAILABLE','');
             const descriptors=Object.getOwnPropertyDescriptors(value);
@@ -686,7 +710,7 @@ export function createOnServer(serverOptions={}) {
           // Finish metadata/serialization before the last synchronous proof and deadline checks.
           // This proves only app model access; no SDP identity is inferred.
           const body=JSON.stringify({ok:true,data:{transportChecked:true,audienceAuthorization:'verified',modelCount:output.modelCount,help},meta:meta()});
-          assertAlive();try{assertNativeHostOperation(nativeHost,nativeOperation);}catch{throw engineError('ON_AI_PROVISIONING_PENDING','');}
+          assertAlive();try{assertNativeHostOperation(nativeHost,nativeOperation);}catch(error){throw loginFault(error);}
           if(output.authorizationValidUntilMs<=Date.now())throw engineError('ON_AI_PROVISIONING_PENDING','');
           assertAlive();
           res.writeHead(200,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','x-on-request-id':requestId});res.end(body);return;

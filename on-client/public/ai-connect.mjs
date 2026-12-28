@@ -2,7 +2,7 @@ export const CONNECT_STAGES=Object.freeze(['handleValidate','preRedeemContext','
 export const CONNECT_DETAIL_CODES=Object.freeze([
   ...['PROOF_EXPIRED','SESSION_METADATA_INVALID','SESSION_IDENTITY_CHANGED','SESSION_INSTANCE_CHANGED','SESSION_EXPIRY_CHANGED','GENERATION_CHANGED'].map(v=>'NATIVE_HOST_'+v),
   ...['CONTEXT_UNVERIFIED','CONTEXT_CHANGED','CANCELLED','UNAVAILABLE','TIMEOUT','OUTCOME_UNKNOWN','REDIRECT_BLOCKED','REJECTED','RESPONSE_INVALID','HANDLE_INVALID','EXPIRED','STORAGE_UNVERIFIED'].map(v=>'ALEKOV_CONNECT_'+v),
-  ...['INPUT_INVALID','DISABLED','CANCELLED','EXPIRED','TIMEOUT','RESPONSE_INVALID','CONTEXT_CHANGED','UNVERIFIED','OUTCOME_UNKNOWN','BUSY','REGISTRY_UNVERIFIED','PATH_UNSAFE','ACL_UNSAFE','ACL_MISMATCH','OWNER_MISMATCH','STORAGE_INVALID','COMPARE_FAILED','CAPACITY','DPAPI_FAILED'].map(v=>'NATIVE_HOST_'+v),
+  ...['INPUT_INVALID','DISABLED','CANCELLED','EXPIRED','TIMEOUT','RESPONSE_INVALID','CONTEXT_CHANGED','UNVERIFIED','OUTCOME_UNKNOWN','BUSY','UNAVAILABLE','SESSION_REJECTED','REGISTRY_UNVERIFIED','PATH_UNSAFE','ACL_UNSAFE','ACL_MISMATCH','OWNER_MISMATCH','STORAGE_INVALID','COMPARE_FAILED','CAPACITY','DPAPI_FAILED'].map(v=>'NATIVE_HOST_'+v),
   ...['CREDENTIAL_INVALID','EXPIRED','CONFIGURATION_INVALID','WINDOWS_REQUIRED','CONTEXT_UNVERIFIED','CONTEXT_CHANGED','INPUT_INVALID','CANCELLED','TIMEOUT','EXECUTION_FAILED','OUTCOME_UNKNOWN','PROTOCOL_INVALID','ACL_UNSAFE','BUSY','COMPARE_FAILED','OWNER_MISMATCH','PATH_UNSAFE','RECORD_INVALID','STORAGE_FAILED','DPAPI_FAILED','ACCESS_DENIED','FILE_LOCKED','COMPILE_BLOCKED'].map(v=>'ALEKOV_VAULT_'+v),
   'OTHER',
 ]);
@@ -24,7 +24,8 @@ export const CONNECT_PATHS = Object.freeze({
 });
 export const PORTAL_ORIGIN = 'https://aleph-omega.vercel.app';
 const STATES = ['awaiting_approval', 'checking', 'connected', 'error', 'unknown', 'cancelled'];
-const TERMINAL = new Set(['connected', 'error', 'unknown', 'cancelled']);
+const TERMINAL = new Set(['connected', 'error', 'unknown', 'cancelled', 'delayed']);
+const READ_DELAY = new Set(['ALEKOV_CONNECT_RECHECK', 'ALEKOV_CONNECT_DEADLINE', 'ALEKOV_CONNECT_CLIENT_TIMEOUT', 'ALEKOV_CONNECT_NETWORK']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const CODE = /^[A-Z][A-Z0-9_]{2,63}$/;
 const isRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -41,7 +42,8 @@ export const CONNECT_MESSAGES = Object.freeze({
   ALEKOV_CONNECT_CLIENT_TIMEOUT: '서버 응답이 늦습니다. 「상태 다시 확인」으로 현재 상태를 확인하세요.',
   ALEKOV_CONNECT_CONTEXT_UNVERIFIED: '현재 로그인·프로젝트를 확인할 수 없습니다. 「상태 다시 확인」으로 결과를 확인한 뒤, 문의용 확인정보를 담당자에게 전달하세요.',
   ALEKOV_CONNECT_CONTEXT_CHANGED: '현재 로그인·프로젝트 확인을 계속할 수 없어 연결을 멈췄습니다. 확인 유효시간이 지났을 수도 있습니다. 「상태 다시 확인」으로 결과를 확인한 뒤, 문의용 확인정보를 담당자에게 전달하세요.',
-  ALEKOV_CONNECT_NOT_FOUND: '연결 요청을 찾을 수 없습니다. 연결을 새로 시작하세요.',
+  ALEKOV_CONNECT_NOT_FOUND: '앱에서 연결 기록을 찾지 못했습니다. 완료한 기록은 10분 동안만 남습니다. 이미 승인했다면 먼저 「AI 연결 점검」을 누르세요.',
+  ALEKOV_CONNECT_RECHECK: '로그인 확인이 늦어지고 있습니다. 다시 발급받을 필요는 없습니다. 잠시 후 「상태 다시 확인」을 누르세요.',
   ALEKOV_CONNECT_BUSY: '진행 중인 연결 요청이 너무 많습니다. 기존 요청을 취소하거나 끝낸 뒤 다시 시작하세요.',
   ALEKOV_CONNECT_EXPIRED: '승인 기한이 지났습니다. 연결을 새로 시작하세요.',
   ALEKOV_CONNECT_REJECTED: '연결 요청이 거절됐습니다. 승인한 계정이 현재 로그인과 같은지 확인한 뒤 새로 시작하세요.',
@@ -59,6 +61,7 @@ const PHASE_MESSAGES = Object.freeze({
   awaiting_approval: '아래 확인 번호를 기억한 뒤 「승인 페이지 열기」를 눌러 Workbench 로그인 승인 화면에서 같은 번호를 확인하고 승인하세요(처음이면 이 PC 프로젝트 등록도 그 화면에서 함께 확인합니다). 승인한 뒤 「승인했으며 연결 확인」을 누르세요.',
   finishing: '연결 확인을 요청하는 중…',
   checking: '승인 결과와 연결 정보 저장을 확인하는 중입니다. 승인 화면에서 아직 승인하지 않았다면 지금 승인하세요.',
+  delayed: '로그인 확인이 늦어지고 있습니다. 연결을 새로 시작하지 말고 잠시 후 「상태 다시 확인」을 누르세요.',
   cancelling: '연결을 취소하는 중…',
   connected: '연결이 완료됐습니다. 이제 「현재 API 연결 점검」으로 현재 로그인의 모델 응답을 확인하세요. 이 표시는 17단계 연결 절차이며 통과·점수 판정이 아닙니다.',
   error: '연결하지 못했습니다.',
@@ -89,7 +92,7 @@ export function validApprovalUrl(value, connectionId) {
 
 const fail = (code) => ({ ok: false, error: { code } });
 
-/** 기본 transport: 같은 origin POST JSON, 10초 제한. 응답은 {ok:true,data} 또는 고정 코드만 남긴다. */
+/** 기본 transport: 같은 origin POST JSON, 16초 제한. 응답은 {ok:true,data} 또는 고정 코드만 남긴다. */
 /** 상태 응답 봉투의 진단: 정확히 두 키, 허용 목록 값만. 그 밖은 null. */
 function safeDiagnostic(v) {
   if (!exact(v, ['failedStage', 'detailCode'])) return null;
@@ -97,7 +100,7 @@ function safeDiagnostic(v) {
   return { failedStage: v.failedStage, detailCode: v.detailCode };
 }
 
-export function createFetchTransport({ fetchImpl = (...args) => globalThis.fetch(...args), timeoutMs = 10000 } = {}) {
+export function createFetchTransport({ fetchImpl = (...args) => globalThis.fetch(...args), timeoutMs = 16000 } = {}) {
   return async function transport(kind, body, { signal } = {}) {
     if (!Object.hasOwn(CONNECT_PATHS, kind)) return fail('ALEKOV_CONNECT_INPUT_INVALID');
     const controller = new AbortController();
@@ -136,7 +139,7 @@ export function createFetchTransport({ fetchImpl = (...args) => globalThis.fetch
  */
 export function createAiConnectController({ transport = createFetchTransport(), onChange = () => {}, clock = () => Date.now(),
   pollMs = 2000, observeGraceMs = 60000, setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (t) => clearTimeout(t) } = {}) {
-  let generation = 0, pollTimer = null, controller = null;
+  let generation = 0, pollTimer = null, controller = null, delayedReads = 0;
   let state = Object.freeze({ phase: 'idle', connectionId: null, approvalUrl: null, confirmation: null, expiresAt: null, reason: null, failedStage: null, detailCode: null, cancelUnconfirmed: false });
   // cancelUnconfirmed: 취소를 요청했지만 서버가 취소 결과를 확정하지 않은 상태. 실패한 조회·형식 오류·서버의 unknown 응답으로는
   // 지워지지 않는다. 검증된 확정 상태(cancelled·connected·error 등 unknown 이 아닌 서버 응답)나 새 흐름(start)·reset 에서만 지운다.
@@ -163,6 +166,7 @@ export function createAiConnectController({ transport = createFetchTransport(), 
     }
     // 서버가 unknown 으로 남긴 결과는 취소 완료 확인이 아니다. unknown 이 아닌 검증된 상태만 미확인 표식을 지운다.
     set({ phase: data.state, reason: data.reason, failedStage: diag?.failedStage ?? null, detailCode: diag?.detailCode ?? null, cancelUnconfirmed: data.state === 'unknown' ? pendingCancel : false });
+    delayedReads = 0;
     if (data.state === 'checking') schedulePoll(g); else stopPoll();
   }
   function schedulePoll(g) {
@@ -175,7 +179,16 @@ export function createAiConnectController({ transport = createFetchTransport(), 
     if (g !== generation || state.phase !== 'checking') return;
     const result = await call('status', { connectionId: state.connectionId });
     if (g !== generation) return;
-    if (!result.ok) { stopPoll(); return set({ phase: 'unknown', reason: result.error.code }); }
+    if (!result.ok) {
+      // Continue only the existing, bounded status poll. Never resubmit finish.
+      if (READ_DELAY.has(result.error.code) && ++delayedReads <= 3) {
+        set({ phase: 'checking', reason: 'ALEKOV_CONNECT_RECHECK' });
+        if (g === generation) schedulePoll(g);
+        return;
+      }
+      stopPoll();
+      return set({ phase: READ_DELAY.has(result.error.code) ? 'delayed' : 'unknown', reason: result.error.code });
+    }
     applyStatus(result.data, g, { diagnostic: result.diagnostic });
   }
 
@@ -183,6 +196,7 @@ export function createAiConnectController({ transport = createFetchTransport(), 
     if (['starting', 'awaiting_approval', 'finishing', 'checking', 'cancelling'].includes(state.phase)) return state;
     const g = ++generation;
     stopPoll();
+    delayedReads = 0;
     set({ phase: 'starting', connectionId: null, approvalUrl: null, confirmation: null, expiresAt: null, reason: null, failedStage: null, detailCode: null, cancelUnconfirmed: false });
     const result = await call('start', {});
     if (g !== generation) return state;
@@ -212,6 +226,15 @@ export function createAiConnectController({ transport = createFetchTransport(), 
     return state;
   }
 
+  // A failed read conveys no authority. Keep the reference for manual verification.
+  function deferStatus() {
+    if (!state.connectionId || state.phase !== 'connected') return;
+    ++generation;
+    stopPoll();
+    abortRequest();
+    set({ phase: 'delayed', reason: 'ALEKOV_CONNECT_RECHECK' });
+  }
+
   // 학생이 누를 때만 한 번 읽는다. unknown 이후에도 서버의 실제 상태를 읽을 수 있다(재발급 아님).
   async function refresh() {
     if (!state.connectionId || ['starting', 'finishing', 'cancelling'].includes(state.phase)) return state;
@@ -219,7 +242,11 @@ export function createAiConnectController({ transport = createFetchTransport(), 
     stopPoll();
     const result = await call('status', { connectionId: state.connectionId });
     if (g !== generation) return state;
-    if (!result.ok) { set({ phase: 'unknown', reason: result.error.code }); return state; }
+    if (!result.ok) {
+      const delayed = !state.cancelUnconfirmed && READ_DELAY.has(result.error.code);
+      set({ phase: delayed ? 'delayed' : 'unknown', reason: result.error.code });
+      return state;
+    }
     applyStatus(result.data, g, { diagnostic: result.diagnostic });
     return state;
   }
@@ -263,19 +290,21 @@ export function createAiConnectController({ transport = createFetchTransport(), 
       cancelUnconfirmed: state.cancelUnconfirmed,
       approvalExpiresAt: state.expiresAt,
       observedAt: new Date(clock()).toISOString(),
-      automaticRetries: 0,
+      automaticRetries: Math.min(delayedReads, 3),
       manualSecretInputs: 0,
       routes: Object.values(CONNECT_PATHS),
     };
   }
 
-  return Object.freeze({ get state() { return state; }, start, finish, refresh, cancel, reset, helpInfo });
+  return Object.freeze({ get state() { return state; }, start, finish, refresh, cancel, reset, deferStatus, helpInfo });
 }
 
 // 취소 결과를 확인하지 못했을 때의 고정 안내. 취소·회수됐다고 말하지 않고, 먼저 현재 상태를 직접 확인하게 한다.
 export const CANCEL_UNCONFIRMED_MESSAGE = '취소 요청의 결과를 확인하지 못했습니다(확인 불가). 취소된 것으로 보지 않습니다. 이미 승인했다면 연결이 남아 있을 수 있습니다. 먼저 「상태 다시 확인」으로 서버의 현재 상태를 직접 확인하세요.';
 
 export function connectMessage(state) {
+  if (state.phase === 'delayed') return PHASE_MESSAGES.delayed;
+  if (state.phase === 'checking' && state.reason === 'ALEKOV_CONNECT_RECHECK') return '로그인 확인이 늦어져 연결 상태를 다시 확인하고 있습니다. 잠시만 기다려 주세요.';
   const cancelUnconfirmed = state.phase === 'unknown' && state.cancelUnconfirmed === true;
   const base = cancelUnconfirmed ? CANCEL_UNCONFIRMED_MESSAGE : PHASE_MESSAGES[state.phase] ?? PHASE_MESSAGES.unknown;
   // 확인 불가(unknown) 상태에는 이유가 CANCELLED 여도 「연결을 취소했습니다」를 덧붙이지 않는다.
@@ -305,7 +334,7 @@ export const NATIVE_RESPONSE_MAX_BYTES = 8192;
 const NATIVE_SERVER_STATES = ['disconnected', 'starting', 'awaiting_approval', 'connected', 'cancelled', 'expired', 'unknown'];
 // 서버 nativePublicError 의 공개 코드와 비활성 경로(NATIVE_HOST_DISABLED)만 이유로 받아들인다.
 export const NATIVE_PUBLIC_CODES = Object.freeze(['INPUT_INVALID', 'DISABLED', 'CANCELLED', 'EXPIRED', 'TIMEOUT', 'RESPONSE_INVALID',
-  'CONTEXT_CHANGED', 'UNVERIFIED', 'OUTCOME_UNKNOWN', 'BUSY'].map((code) => `NATIVE_HOST_${code}`));
+  'CONTEXT_CHANGED', 'UNVERIFIED', 'OUTCOME_UNKNOWN', 'BUSY', 'UNAVAILABLE', 'SESSION_REJECTED'].map((code) => `NATIVE_HOST_${code}`));
 // 32바이트 base64url 의 정규형: 43자이고 마지막 글자의 하위 2비트가 0 이다.
 const NATIVE_APPROVAL = /^https:\/\/aleph-omega\.vercel\.app\/workbench\.html\?nativeLogin=alekov&device=[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}&challenge=[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
 const NATIVE_META_KEYS = ['mode', 'checkedAt', 'starterVersion'];
@@ -323,6 +352,8 @@ export const NATIVE_MESSAGES = Object.freeze({
   NATIVE_HOST_CONTEXT_CHANGED: '현재 로그인 상태 확인을 계속할 수 없습니다. 확인 유효시간이 지났을 수도 있습니다. 「계정 연결 확인」으로 상태를 확인한 뒤 담당자에게 문의하세요.',
   NATIVE_HOST_UNVERIFIED: '로그인 연결을 확인할 수 없습니다. 연결로 보지 않습니다.',
   NATIVE_HOST_OUTCOME_UNKNOWN: '결과를 확인할 수 없습니다. 자동으로 다시 시도하지 않습니다.',
+  NATIVE_HOST_UNAVAILABLE: '포털이 로그인 정보를 확인하지 못했습니다. 잠시 후 로그인을 다시 확인하세요.',
+  NATIVE_HOST_SESSION_REJECTED: '포털에서 현재 로그인을 확인할 수 없습니다. 포털에 다시 로그인하세요.',
   NATIVE_HOST_BUSY: '이전 계정 연결 요청이 남아 있습니다. 「계정 연결 취소」를 누른 뒤 새로 시작하세요.',
   NATIVE_LOGIN_NOT_MOUNTED: '이 앱 버전에는 계정 연결 경로가 없습니다(미연결). 기존 설명·판정·기록은 그대로 쓸 수 있습니다.',
   NATIVE_LOGIN_NETWORK: '이 PC의 앱 서버에 연결할 수 없습니다. 앱이 실행 중인지 확인하세요. 요청이 서버에 닿았을 수 있어 연결로 보지 않습니다.',
@@ -639,7 +670,10 @@ export function createNativeLoginController({ transport = createNativeFetchTrans
       else if (!data || (kind === 'current' && data.state !== 'connected')) failTo(ctx, 'NATIVE_LOGIN_RESPONSE_INVALID', 'unknown');
       else if (!timely(ctx)) failTo(ctx, 'NATIVE_LOGIN_CLIENT_TIMEOUT', 'unknown');
       else accept(data, ctx.g, kind === 'status' && data.state === 'awaiting_approval' ? { reason: 'NATIVE_LOGIN_STATUS_ONLY' } : {});
-      if (wasConnected && state.phase !== 'connected') notify('lost');
+      if (wasConnected && state.phase !== 'connected') {
+        const temporary = ['NATIVE_HOST_UNAVAILABLE', 'NATIVE_HOST_TIMEOUT', 'NATIVE_LOGIN_NETWORK', 'NATIVE_LOGIN_CLIENT_TIMEOUT'].includes(state.reason);
+        notify(temporary ? 'delayed' : 'lost');
+      }
       return state;
     } finally { end(ctx); }
   }

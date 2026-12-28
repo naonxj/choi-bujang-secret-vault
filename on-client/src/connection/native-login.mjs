@@ -6,7 +6,7 @@ import {ALEPH_PORTAL_ORIGIN,CLCO_GATEWAY_ORIGIN} from '../ai/connection.mjs';
 const producers=new WeakMap(),operations=new WeakMap(),finishProofs=new WeakMap();
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const CANONICAL=['canonicalStudentId','alephUserId','siteId','identityVersion'];
-const CODES=new Set(['INPUT_INVALID','DISABLED','CANCELLED','EXPIRED','TIMEOUT','RESPONSE_INVALID','CONTEXT_CHANGED','UNVERIFIED','OUTCOME_UNKNOWN','BUSY']);
+const CODES=new Set(['INPUT_INVALID','DISABLED','CANCELLED','EXPIRED','TIMEOUT','RESPONSE_INVALID','CONTEXT_CHANGED','UNVERIFIED','OUTCOME_UNKNOWN','BUSY','UNAVAILABLE','SESSION_REJECTED']);
 const SESSION_DETAILS=new Set(['PROOF_EXPIRED','SESSION_METADATA_INVALID','SESSION_IDENTITY_CHANGED','SESSION_INSTANCE_CHANGED','SESSION_EXPIRY_CHANGED','GENERATION_CHANGED']);
 export const nativeFault=(code,detail)=>Object.assign(new Error('NATIVE_HOST_'+code),{code:'NATIVE_HOST_'+code,...(SESSION_DETAILS.has(detail)?{detailCode:'NATIVE_HOST_'+detail}:{})});
 export function nativeOwn(value,keys,optional=[]){
@@ -42,10 +42,27 @@ export function createNativeLogin(options={}){
     const alive=()=>{active(g,signal);if(time()>=deadline||performance.now()>=mono)throw nativeFault('TIMEOUT');if(controller.signal.aborted)throw nativeFault('CANCELLED');};
     let rejectAbort;const aborted=new Promise((_,reject)=>{rejectAbort=()=>reject(nativeFault(signal?.aborted?'CANCELLED':'TIMEOUT'));controller.signal.addEventListener('abort',rejectAbort,{once:true});});aborted.catch(()=>{});
     try{
-      const work=(async()=>{alive();const r=await fetchImpl(gateway+prefix+kind,{method:'POST',redirect:'manual',headers:{'content-type':'application/json'},body:JSON.stringify(body),signal:controller.signal});alive();
+      const work=(async()=>{alive();
+        // Classify only read-only login checks. Never replay nonce/current, redeem or cancel.
+        const check=prefix==='/api/apps/aleph-on/native-login/'&&(kind==='current'||kind==='nonce'&&body.action==='current');
+        const networkFailure=error=>{
+          alive();
+          if(check&&types.isNativeError(error)&&!types.isProxy(error))throw nativeFault('UNAVAILABLE');
+          throw nativeFault('UNVERIFIED');
+        };
+        let r;
+        try{r=await fetchImpl(gateway+prefix+kind,{method:'POST',redirect:'manual',headers:{'content-type':'application/json'},body:JSON.stringify(body),signal:controller.signal});}
+        catch(error){networkFailure(error);}
+        alive();
+        if(check&&!r.redirected&&[401,403,408,409,410,429,499,500,502,503,504].includes(r.status)){
+          // A proxy outage may be HTML. Do not parse or log a response body on this path.
+          const code=[408,504].includes(r.status)?'TIMEOUT':[401,403].includes(r.status)?'SESSION_REJECTED':
+            r.status===409?'CONTEXT_CHANGED':r.status===410?'EXPIRED':'UNAVAILABLE';
+          throw nativeFault(code);
+        }
         if(r.redirected||r.status>=300&&r.status<400||!/^application\/json(?:;|$)/i.test(r.headers.get('content-type')??''))throw nativeFault('RESPONSE_INVALID');
         const reader=r.body?.getReader();if(!reader)throw nativeFault('RESPONSE_INVALID');let size=0,chunks=[];
-        try{while(true){const p=await reader.read();alive();if(p.done)break;size+=p.value.byteLength;if(size>8192)throw nativeFault('RESPONSE_INVALID');chunks.push(Buffer.from(p.value));}}finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
+        try{while(true){let p;try{p=await reader.read();}catch(error){networkFailure(error);}alive();if(p.done)break;size+=p.value.byteLength;if(size>8192)throw nativeFault('RESPONSE_INVALID');chunks.push(Buffer.from(p.value));}}finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
         let parsed;try{parsed=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)));}catch{throw nativeFault('RESPONSE_INVALID');}
         alive();if(r.status!==200&&r.status!==201&&r.status!==202)throw nativeFault(r.status===410?'EXPIRED':r.status===409?'CONTEXT_CHANGED':'UNVERIFIED');
         const envelope=nativeOwn(parsed,['ok','data']);if(envelope.ok!==true)throw nativeFault('RESPONSE_INVALID');return {status:r.status,data:envelope.data,finishAnchor:Object.freeze({wall:startedWall,mono:startedMono,receivedWall:time(),receivedMono:performance.now()})};})();work.catch(()=>{});

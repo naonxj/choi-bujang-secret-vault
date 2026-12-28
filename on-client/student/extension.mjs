@@ -788,9 +788,11 @@ export function createStudentView() {
       // explanationAccepted 값과 무관하게 연결 결과만 이 영역에 표시합니다.
       const manualRetry = '다시 점검은 사용자가 현재 API 연결 점검 또는 AI 연결 점검 버튼을 직접 누르세요.';
       addText('h3', 'AI 연결 점검');
-      if (mode === 'demo') addText('p', '예제 응답(demo) — 실제 게이트 연결 성공이 아닙니다.');
-      if (mode === 'disconnected') addText('p', '연결 없음');
-      if (mode === 'unknown') addText('p', '연결 상태 확인 불가');
+      // 서버 meta.mode는 보안 데이터 원천의 상태이며 AI 앱 승인 및 모델 점검 결과와 별개입니다.
+      if (mode === 'demo') addText('p', '보안 데이터 모드: 예제(demo) — 실제 게이트 연결 성공 증거가 아닙니다.');
+      if (mode === 'disconnected') addText('p', '보안 데이터 연결: 없음 (AI 앱 권한 점검과 별도)');
+      if (mode === 'unknown') addText('p', '보안 데이터 연결 상태: 확인 불가 (AI 앱 권한 점검과 별도)');
+      if (mode === 'connected') addText('p', '보안 데이터 연결: 연결됨 (AI 앱 권한 점검과 별도)');
 
       if (status === 'idle') {
         addText('p', 'AI 연결 점검 전');
